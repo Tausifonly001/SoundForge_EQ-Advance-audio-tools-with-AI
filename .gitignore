@@ -35,6 +35,7 @@ mobile-app/android/app/profile/
 mobile-app/android/app/release/
 mobile-app/android/captures/
 *.apk
+!/SoundForge-EQ.apk
 *.aab
 *.apks
 *.dex
