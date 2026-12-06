@@ -9,12 +9,12 @@
 
 ## Download Android APK (Direct Install)
 
-[![Download SoundForge EQ APK](https://img.shields.io/badge/Download-SoundForge--EQ.apk%20(v1.0.0%20%7C%2047.55%20MiB)-22d3ee?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/raw/main/SoundForge-EQ.apk)
+[![Download SoundForge EQ APK](https://img.shields.io/badge/Download-SoundForge--EQ.apk%20(v1.0.0%20%7C%2047.57%20MiB)-22d3ee?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/raw/main/SoundForge-EQ.apk)
 
 - **File in Repo**: [`SoundForge-EQ.apk`](SoundForge-EQ.apk) (also available via [direct download](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/raw/main/SoundForge-EQ.apk))
 - **Minimum Android**: Android 8.0 Oreo+ (`API 26+`, full `DynamicsProcessing` DSP on Android 9+ / `API 28+`)
-- **Size**: `47.55 MiB` (`49,861,133` bytes — universal `arm64-v8a` / `armeabi-v7a` / `x86_64`)
-- **SHA-256 Checksum**: `84FBE7C6CA915654835043397D9EC112C6C741C9DAA5F519605C39DAE998E36F`
+- **Size**: `47.57 MiB` (`49,877,565` bytes — universal `arm64-v8a` / `armeabi-v7a` / `x86_64`)
+- **SHA-256 Checksum**: `AB294C673C317804F5670BD237F0158764E7B1EE353F2F142AAC6AAF24E65110`
 - **Install Steps**: Tap the download button above -> open `SoundForge-EQ.apk` on your phone -> allow *"Install unknown apps"* if prompted -> start the DSP engine and open **AI Chat** to connect your own OpenRouter / Groq / Gemini / OpenCode key.
 
 ---

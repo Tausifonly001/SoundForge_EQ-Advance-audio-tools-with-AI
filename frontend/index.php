@@ -22,7 +22,6 @@
     <!-- Tailwind CSS v4 CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <style type="text/tailwindcss">
-        @import "tailwindcss";
         @custom-variant dark (&:where(.dark, .dark *));
     </style>
 

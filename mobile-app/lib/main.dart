@@ -215,18 +215,23 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     final active = _dsp.serviceRunning;
     final bypassed = _dsp.bypassed;
     final lost = active && _dsp.anyControlLost;
+    final initFailed = active && _dsp.engineInitFailed;
 
     final String statusLine = !active
-        ? 'Standby • Tap START to attach DSP'
-        : lost
-            ? 'CONTROL LOST • System/OEM effect took priority'
-            : (bypassed
-                ? 'BYPASSED • Dry audio pass-through'
-                : '${_dsp.routeLabel} • ${_dsp.consoleMode.label} • +${_dsp.volumeBoostDb.toStringAsFixed(0)}dB');
+        ? (_dsp.lastError != null
+            ? 'Engine Init Failed • Check diagnostics'
+            : 'Standby • Tap START to attach DSP')
+        : initFailed
+            ? 'ENGINE ERROR • ${_dsp.lastError ?? "No native DSP effect available"}'
+            : lost
+                ? 'CONTROL LOST • System/OEM effect took priority'
+                : (bypassed
+                    ? 'BYPASSED • Dry audio pass-through'
+                    : '${_dsp.routeLabel} • ${_dsp.consoleMode.label} • +${_dsp.volumeBoostDb.toStringAsFixed(0)}dB');
 
     final Color statusColor = !active
-        ? p.textMuted
-        : lost
+        ? (_dsp.lastError != null ? p.coralPeak : p.textMuted)
+        : (initFailed || lost)
             ? p.coralPeak
             : (bypassed ? p.amberWarn : p.emeraldOk);
 
@@ -248,11 +253,13 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
           colors: [p.cardBgHi, p.cardBg],
         ),
         border: Border.all(
-          color: active
-              ? (lost
-                  ? p.coralPeak.withValues(alpha: 0.65)
-                  : (bypassed ? p.amberWarn.withValues(alpha: 0.5) : p.cyanAccent.withValues(alpha: 0.45)))
-              : p.borderLine,
+          color: (active && initFailed) || (!active && _dsp.lastError != null)
+              ? p.coralPeak.withValues(alpha: 0.7)
+              : active
+                  ? (lost
+                      ? p.coralPeak.withValues(alpha: 0.65)
+                      : (bypassed ? p.amberWarn.withValues(alpha: 0.5) : p.cyanAccent.withValues(alpha: 0.45)))
+                  : p.borderLine,
         ),
       ),
       child: Column(
@@ -334,12 +341,15 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
               FilledButton.icon(
                 onPressed: _dsp.toggleService,
                 style: FilledButton.styleFrom(
-                  backgroundColor: active ? p.emeraldOk : p.cyanAccent,
+                  backgroundColor: active ? (initFailed ? p.coralPeak : p.emeraldOk) : p.cyanAccent,
                   foregroundColor: p.isDark ? p.bgCanvas : Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
-                icon: Icon(active ? Icons.power_settings_new_rounded : Icons.play_arrow_rounded, size: 17),
-                label: Text(active ? 'ON' : 'START', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                icon: Icon(
+                  active ? (initFailed ? Icons.error_outline_rounded : Icons.power_settings_new_rounded) : Icons.play_arrow_rounded,
+                  size: 17,
+                ),
+                label: Text(active ? (initFailed ? 'ERR' : 'ON') : 'START', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
               ),
             ],
           ),

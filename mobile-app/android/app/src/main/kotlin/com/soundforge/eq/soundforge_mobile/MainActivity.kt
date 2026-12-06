@@ -89,15 +89,22 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "startService" -> {
-                        requestNotificationPermissionIfNeeded()
-                        val intent = Intent(this, SoundForgeService::class.java)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(intent)
-                        } else {
-                            startService(intent)
+                        try {
+                            requestNotificationPermissionIfNeeded()
+                            val intent = Intent(this, SoundForgeService::class.java)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(intent)
+                            } else {
+                                startService(intent)
+                            }
+                            SoundForgeTileService.requestUpdate(applicationContext)
+                            result.success(true)
+                        } catch (t: Throwable) {
+                            DspEngineState.serviceRunning = false
+                            DspEngineState.lastError = "Unable to start native DSP service: ${t.message ?: t.javaClass.simpleName}"
+                            DspEngineState.notifyChanged()
+                            result.error("SERVICE_START_FAILED", DspEngineState.lastError, null)
                         }
-                        SoundForgeTileService.requestUpdate(applicationContext)
-                        result.success(true)
                     }
                     "stopService" -> {
                         stopService(Intent(this, SoundForgeService::class.java))
@@ -161,8 +168,18 @@ class MainActivity : FlutterActivity() {
                         if (svc == null || !DspEngineState.serviceRunning) {
                             result.error("SERVICE_OFF", "Start SoundForge EQ service first to run diagnostic test signals through the audio engine.", null)
                         } else {
-                            svc.startDiagnosticsSignal(mode, freqHz, calibCh, calibLvl)
-                            result.success(DspEngineState.toTelemetryMap())
+                            try {
+                                svc.startDiagnosticsSignal(mode, freqHz, calibCh, calibLvl)
+                                if (DspEngineState.lastError != null && !DspEngineState.testSignalActive) {
+                                    result.error("TEST_SIGNAL_FAILED", DspEngineState.lastError, null)
+                                } else {
+                                    result.success(DspEngineState.toTelemetryMap())
+                                }
+                            } catch (t: Throwable) {
+                                DspEngineState.lastError = t.message ?: t.javaClass.simpleName
+                                DspEngineState.notifyChanged()
+                                result.error("TEST_SIGNAL_FAILED", DspEngineState.lastError, null)
+                            }
                         }
                     }
                     "stopTestSignal" -> {

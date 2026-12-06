@@ -784,4 +784,254 @@ void main() {
 
     mockDsp.dispose();
   });
+
+  test('AI filter-type normalization preserves all 7 native filter IDs, aliases & rejects invalid/unsupported types', () async {
+    // 1. Direct canonical + case/separator/alias normalization
+    expect(normalizeAiFilterType('peaking'), equals('peaking'));
+    expect(normalizeAiFilterType('BELL'), equals('peaking'));
+    expect(normalizeAiFilterType('lowShelf'), equals('lowshelf'));
+    expect(normalizeAiFilterType('low_shelf'), equals('lowshelf'));
+    expect(normalizeAiFilterType('LOW-SHELF'), equals('lowshelf'));
+    expect(normalizeAiFilterType('lsc'), equals('lowshelf'));
+    expect(normalizeAiFilterType('highShelf'), equals('highshelf'));
+    expect(normalizeAiFilterType('high_shelf'), equals('highshelf'));
+    expect(normalizeAiFilterType('HSC'), equals('highshelf'));
+    expect(normalizeAiFilterType('highpass'), equals('highpass'));
+    expect(normalizeAiFilterType('HPF'), equals('highpass'));
+    expect(normalizeAiFilterType('low_cut'), equals('highpass'));
+    expect(normalizeAiFilterType('lowPass'), equals('lowpass'));
+    expect(normalizeAiFilterType('LPF'), equals('lowpass'));
+    expect(normalizeAiFilterType('high-cut'), equals('lowpass'));
+    expect(normalizeAiFilterType('bandPass'), equals('bandpass'));
+    expect(normalizeAiFilterType('BPF'), equals('bandpass'));
+    expect(normalizeAiFilterType('notch'), equals('notch'));
+    expect(normalizeAiFilterType('bandstop'), equals('notch'));
+
+    // Unsupported Web-only/invalid identifiers fall back safely to peaking on Android
+    expect(normalizeAiFilterType('allpass'), equals('peaking'));
+    expect(normalizeAiFilterType('magic_filter'), equals('peaking'));
+    expect(normalizeAiFilterType(true), equals('peaking'));
+    expect(normalizeAiFilterType(null), equals('peaking'));
+    expect(normalizeAiFilterType(42), equals('peaking'));
+
+    final dsp = DspController();
+    await dsp.init();
+
+    // 2. Custom console preserves all 7 canonical types & zeros gainless filter gains
+    final customCtx = <String, dynamic>{'consoleMode': 'band10', 'preampDb': 0.0, 'limiterEnabled': true};
+    final customRes = sanitizeAiTuningResponse({
+      'presetName': 'Full Filter Palette',
+      'settings': {
+        'consoleMode': 'custom',
+        'bands': [
+          {'freq': 30, 'gain': 8.0, 'Q': 0.71, 'type': 'HPF'},
+          {'freq': 85, 'gain': 5.5, 'Q': 0.71, 'type': 'lowShelf'},
+          {'freq': 500, 'gain': -2.0, 'Q': 1.2, 'type': 'bell'},
+          {'freq': 1500, 'gain': 4.0, 'Q': 2.0, 'type': 'band_pass'},
+          {'freq': 3500, 'gain': 6.0, 'Q': 6.0, 'type': 'Notch'},
+          {'freq': 9000, 'gain': 3.5, 'Q': 0.8, 'type': 'high_shelf'},
+          {'freq': 17000, 'gain': 4.0, 'Q': 0.7, 'type': 'LPF'},
+          {'freq': 19000, 'gain': 1.0, 'Q': 1.0, 'type': 'allpass'}, // unsupported on Android -> peaking
+        ],
+      },
+    }, customCtx);
+
+    final customBands = (customRes.sanitizedConfigPatch['bands'] as List).cast<Map<String, dynamic>>();
+    expect(
+      customBands.map((b) => b['type']).toList(),
+      equals(['highpass', 'lowshelf', 'peaking', 'bandpass', 'notch', 'highshelf', 'lowpass', 'peaking']),
+    );
+    expect(customBands[0]['gain'], equals(0.0)); // highpass gain zeroed
+    expect(customBands[1]['gain'], equals(5.5)); // lowshelf gain kept
+    expect(customBands[3]['gain'], equals(0.0)); // bandpass gain zeroed
+    expect(customBands[4]['gain'], equals(0.0)); // notch gain zeroed
+    expect(customBands[5]['gain'], equals(3.5)); // highshelf gain kept
+    expect(customBands[6]['gain'], equals(0.0)); // lowpass gain zeroed
+
+    await dsp.applyConfigMap(customRes.sanitizedConfigPatch, preserveRoutingPrefs: true);
+    expect(dsp.parametricBands.map((b) => b.type).toList(), equals(['highpass', 'lowshelf', 'peaking', 'bandpass', 'notch', 'highshelf', 'lowpass', 'peaking']));
+    final synthesized = dsp.computePreEqGains();
+    expect(synthesized.length, equals(DspController.preEqBandCount));
+    // Verify highpass attenuates lowest 24-band DynamicsProcessing bin cleanly
+    expect(synthesized.first, lessThan(-2.0));
+
+    // 3. Fixed-band console preserves normalized filter types cleanly
+    final fixedRes = sanitizeAiTuningResponse({
+      'settings': {
+        'consoleMode': 'band10',
+        'bands': [
+          {'freq': 32, 'gain': 5.0, 'Q': 0.75, 'type': 'low_shelf'},
+          {'freq': 16000, 'gain': 3.0, 'Q': 0.8, 'type': 'highShelf'},
+        ],
+      },
+    }, {'consoleMode': 'band10', 'preampDb': 0.0, 'limiterEnabled': true});
+    final fixedBands = (fixedRes.sanitizedConfigPatch['bands'] as List).cast<Map<String, dynamic>>();
+    expect(fixedBands[0]['type'], equals('lowshelf'));
+    expect(fixedBands[0]['gain'], equals(5.0));
+    expect(fixedBands[9]['type'], equals('highshelf'));
+    expect(fixedBands[9]['gain'], equals(3.0));
+    // Adjacent 64Hz & 8kHz must stay 0.0 (no multi-band smearing)
+    expect(fixedBands[1]['gain'], equals(0.0));
+    expect(fixedBands[8]['gain'], equals(0.0));
+  });
+
+  test('AI parameter validation, partial refinement preservation, headroom shield & atomic Undo/Redo', () async {
+    final dsp = DspController();
+    await dsp.init();
+
+    // Seed an existing 10-band setting with bass & boost
+    dsp.updateBand(dsp.parametricBands[1].id, gain: 6.0); // 64 Hz = +6.0 dB
+    dsp.setBassTuner(enabled: true, gainDb: 4.0, cutoffHz: 85.0);
+
+    // 1. All-invalid frequencies / malformed objects in bands must NOT wipe existing EQ
+    final allBad = sanitizeAiTuningResponse({
+      'settings': {
+        'bands': [
+          null,
+          'corrupt',
+          {'freq': -50, 'gain': 5},
+          {'freq': 0, 'gain': 5},
+          {'freq': double.nan, 'gain': 5},
+          {'freq': double.infinity, 'gain': 5},
+          {'freq': true, 'gain': 5},
+          {'freq': 999999, 'gain': 5},
+        ],
+      },
+    }, {
+      'consoleMode': 'band10',
+      'currentFreqs': dsp.parametricBands.map((b) => b.freq).toList(),
+      'currentBands': dsp.parametricBands.map((b) => b.toJson()).toList(),
+      'preEqEnabled': true,
+      'preampDb': 0.0,
+      'bassEnabled': true,
+      'bassGainDb': 4.0,
+      'limiterEnabled': true,
+    });
+    expect(allBad.sanitizedConfigPatch.containsKey('bands'), isFalse);
+
+    // 2. Partial refinement (only updating 4000 Hz) preserves untouched 64 Hz (+6.0 dB), bass, and avoids smearing
+    final partial = sanitizeAiTuningResponse({
+      'settings': {
+        'bands': [
+          {'freq': 4000, 'gain': -3.5, 'Q': 2.0, 'type': 'peaking', 'enabled': true},
+        ],
+      },
+    }, {
+      'consoleMode': 'band10',
+      'currentFreqs': dsp.parametricBands.map((b) => b.freq).toList(),
+      'currentBands': dsp.parametricBands.map((b) => b.toJson()).toList(),
+      'preEqEnabled': true,
+      'preampDb': 0.0,
+      'bassEnabled': true,
+      'bassGainDb': 4.0,
+      'limiterEnabled': true,
+    });
+    final partialBands = (partial.sanitizedConfigPatch['bands'] as List).cast<Map<String, dynamic>>();
+    expect(partialBands[1]['gain'], equals(6.0)); // 64 Hz preserved
+    expect(partialBands[7]['gain'], equals(-3.5)); // 4000 Hz updated
+    expect(partialBands[6]['gain'], equals(0.0)); // 2000 Hz untouched
+    expect(partialBands[8]['gain'], equals(0.0)); // 8000 Hz untouched
+    expect(partial.sanitizedConfigPatch.containsKey('bassGainDb'), isFalse); // Bass not wiped
+
+    // 3. NaN/Inf/bool values safely clamped or fallback without crashing
+    final badScalars = sanitizeAiTuningResponse({
+      'settings': {
+        'consoleMode': 'custom',
+        'bassGainDb': true,
+        'bassCutoffHz': double.nan,
+        'preampDb': double.infinity,
+        'volumeBoostDb': 50.0,
+        'bands': [
+          {'freq': 120, 'gain': double.nan, 'Q': 0.01, 'type': 'lowShelf'},
+          {'freq': 3000, 'gain': 35.0, 'Q': 99.0, 'type': 'peaking'},
+        ],
+      },
+    }, {'consoleMode': 'band10', 'preampDb': -2.0, 'limiterEnabled': false});
+    final sanitizedBands = (badScalars.sanitizedConfigPatch['bands'] as List).cast<Map<String, dynamic>>();
+    expect(sanitizedBands[0]['gain'], equals(0.0));
+    expect(sanitizedBands[0]['Q'], equals(0.35));
+    expect(sanitizedBands[0]['type'], equals('lowshelf'));
+    expect(sanitizedBands[1]['gain'], equals(18.0));
+    expect(sanitizedBands[1]['Q'], equals(12.0));
+    expect(badScalars.sanitizedConfigPatch['volumeBoostDb'], equals(15.0));
+    expect(badScalars.sanitizedConfigPatch['limiterEnabled'], isTrue);
+    expect((badScalars.sanitizedConfigPatch['preamp'] as double), lessThan(-10.0));
+
+    // 4. Atomic multi-module AI chat turn -> single-step Undo reverts ENTIRE AI state -> Redo restores ENTIRE AI state
+    final atomicDsp = DspController(
+      aiHttpExchange: ({required method, required uri, required headers, body}) async => AiHttpResponse(
+        statusCode: 200,
+        body: jsonEncode({
+          'choices': [
+            {
+              'message': {
+                'content': jsonEncode({
+                  'reply': 'Applied 12-band + Moondrop PostEQ + Bass + Limiter cleanly.',
+                  'applySettings': true,
+                  'presetName': 'Atomic Studio Rig',
+                  'actions': {'autoEqQuery': 'Moondrop Chu II'},
+                  'settings': {
+                    'consoleMode': 'band12',
+                    'bassEnabled': true,
+                    'bassGainDb': 7.5,
+                    'bassCutoffHz': 85,
+                    'bands': [
+                      {'freq': 25, 'gain': 4.5, 'Q': 0.75, 'type': 'lowShelf'},
+                      {'freq': 10000, 'gain': 2.5, 'Q': 0.8, 'type': 'high_shelf'},
+                    ],
+                  },
+                }),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+    await atomicDsp.init();
+    await atomicDsp.saveAiConfig(
+      const AiProviderConfig(providerId: 'groq', baseUrl: 'https://api.groq.com/openai/v1', apiKey: 'gsk_atomic'),
+    );
+    final beforeAiJson = jsonEncode(atomicDsp.exportCoreDspSnapshot());
+
+    await atomicDsp.sendAiChatMessage('Give me 12-band + Moondrop Chu II + punchy bass');
+    expect(atomicDsp.consoleMode, equals(EqConsoleMode.band12));
+    expect(atomicDsp.postEqEnabled, isTrue);
+    expect(atomicDsp.bassGainDb, equals(7.5));
+    expect(atomicDsp.parametricBands.first.type, equals('lowshelf'));
+    final afterAiJson = jsonEncode(atomicDsp.exportCoreDspSnapshot());
+
+    // Single Undo reverts ALL changes (consoleMode, PostEQ, bass, preamp) in one step
+    await atomicDsp.undo();
+    expect(jsonEncode(atomicDsp.exportCoreDspSnapshot()), equals(beforeAiJson));
+    expect(atomicDsp.canUndo, isFalse);
+
+    // Single Redo restores ALL AI-generated changes cleanly
+    await atomicDsp.redo();
+    expect(jsonEncode(atomicDsp.exportCoreDspSnapshot()), equals(afterAiJson));
+    atomicDsp.dispose();
+  });
+
+  testWidgets('Native engine failure never reports active DSP status in header bar', (WidgetTester tester) async {
+    final dsp = DspController();
+    await tester.pumpWidget(SoundForgeApp(dsp: dsp));
+    await tester.pump();
+
+    dsp.serviceRunning = true;
+    dsp.hasDynamicsProcessing = false;
+    dsp.hasEqualizer = false;
+    dsp.lastError = 'No native DynamicsProcessing or Equalizer DSP effect available on this device.';
+    dsp.activeSessions = [];
+    dsp.setPreamp(-1.0);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(dsp.hasAnyNativeEffect, isFalse);
+    expect(dsp.engineInitFailed, isTrue);
+    expect(find.textContaining('ENGINE ERROR'), findsOneWidget);
+    expect(find.text('ERR'), findsOneWidget);
+    expect(find.text('ON'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    dsp.dispose();
+  });
 }

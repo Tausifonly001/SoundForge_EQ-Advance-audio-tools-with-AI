@@ -90,12 +90,27 @@ class AudioDiagnosticsPlayer(
             .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
             .build()
 
-        val created = AudioTrack.Builder()
-            .setAudioAttributes(attrs)
-            .setAudioFormat(fmt)
-            .setBufferSizeInBytes(minBuf * 2)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
+        val created = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(fmt)
+                .setBufferSizeInBytes(minBuf * 2)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        } catch (t: Throwable) {
+            abandonAudioFocus()
+            DspEngineState.lastError = "Diagnostics AudioTrack failed to initialize: ${t.message ?: t.javaClass.simpleName}"
+            DspEngineState.notifyChanged()
+            return 0
+        }
+
+        if (created.state != AudioTrack.STATE_INITIALIZED) {
+            try { created.release() } catch (_: Throwable) {}
+            abandonAudioFocus()
+            DspEngineState.lastError = "Diagnostics AudioTrack returned uninitialized state."
+            DspEngineState.notifyChanged()
+            return 0
+        }
 
         track = created
         sessionId = created.audioSessionId
@@ -105,7 +120,14 @@ class AudioDiagnosticsPlayer(
         DspEngineState.testSignalSessionId = sessionId
         onSessionStarted(sessionId)
 
-        created.play()
+        try {
+            created.play()
+        } catch (t: Throwable) {
+            stop()
+            DspEngineState.lastError = "Diagnostics AudioTrack play failed: ${t.message ?: t.javaClass.simpleName}"
+            DspEngineState.notifyChanged()
+            return 0
+        }
 
         workerThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)

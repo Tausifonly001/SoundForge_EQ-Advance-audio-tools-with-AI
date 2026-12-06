@@ -615,22 +615,33 @@ class SoundForgeService : Service() {
         )
     }
 
-    private fun ensureForeground() {
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+    private fun ensureForeground(): Boolean {
+        return try {
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            DspEngineState.serviceRunning = true
+            true
+        } catch (t: Throwable) {
+            DspEngineState.serviceRunning = false
+            DspEngineState.lastError = "Native DSP service failed to start foreground: ${t.message ?: t.javaClass.simpleName}"
+            DspEngineState.notifyChanged()
+            false
         }
-        DspEngineState.serviceRunning = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        ensureForeground()
+        if (!ensureForeground()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         when (intent?.action) {
             ACTION_STOP_SERVICE -> {
@@ -655,7 +666,11 @@ class SoundForgeService : Service() {
             }
         }
 
-        DspEngineState.lastError = null
+        DspEngineState.lastError = if (!DspEngineState.hasDynamicsProcessing && !DspEngineState.hasEqualizer) {
+            "No native DynamicsProcessing or Equalizer DSP effect available on this device."
+        } else {
+            null
+        }
         reconcileSessionMode()
         applyConfigToAllEffects()
         publishSessionList()
@@ -929,12 +944,18 @@ class SoundForgeService : Service() {
 
     private fun applyConfigToAllEffects() {
         val entries = sessionEffects.entries.toList()
+        var detachedAny = false
         for ((id, effect) in entries) {
             try {
                 effect.applyState()
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                DspEngineState.lastError = "Session #$id apply failed: ${t.message ?: t.javaClass.simpleName}"
                 detachEffect(id)
+                detachedAny = true
             }
+        }
+        if (detachedAny) {
+            publishSessionList()
         }
     }
 
@@ -1005,7 +1026,10 @@ class SoundForgeService : Service() {
         )
 
         val anyLost = sessionEffects.values.any { it.controlLost }
+        val noNativeEngine = !DspEngineState.hasDynamicsProcessing && !DspEngineState.hasEqualizer
+        val initError = DspEngineState.lastError != null && sessionEffects.isEmpty()
         val statusTitle = when {
+            noNativeEngine || initError -> "SoundForge EQ — ENGINE ERROR"
             anyLost -> "SoundForge EQ — CONTROL LOST"
             DspEngineState.bypassed -> "SoundForge EQ — BYPASSED"
             else -> "SoundForge EQ • ${DspEngineState.activePresetName}"

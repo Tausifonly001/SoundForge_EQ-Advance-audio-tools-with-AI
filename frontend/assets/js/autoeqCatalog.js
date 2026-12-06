@@ -227,11 +227,18 @@ const OFFLINE_AUTOEQ_CATALOG = [
 
 function searchAutoEqCatalog(query = '') {
     const q = String(query || '').trim().toLowerCase();
+    const compact = (str) => str.toLowerCase().replace(/[\s\-_/]+/g, '');
+    const qCompact = compact(q);
     const list = !q
         ? OFFLINE_AUTOEQ_CATALOG
         : OFFLINE_AUTOEQ_CATALOG.filter((e) => {
             const hay = `${e.brand} ${e.model} ${e.category} ${e.target}`.toLowerCase();
-            return q.split(/\s+/).every((part) => hay.includes(part));
+            const hayCompact = compact(hay);
+            if (qCompact && hayCompact.includes(qCompact)) return true;
+            return q.split(/\s+/).every((part) => {
+                const partCompact = compact(part);
+                return hay.includes(part) || (partCompact && hayCompact.includes(partCompact));
+            });
         });
 
     return list.map((e, idx) => ({

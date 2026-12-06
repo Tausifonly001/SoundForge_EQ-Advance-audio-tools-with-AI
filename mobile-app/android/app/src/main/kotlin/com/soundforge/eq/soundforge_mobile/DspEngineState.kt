@@ -175,6 +175,29 @@ object DspEngineState {
         }
     }
 
+    @Synchronized
+    internal fun resetForColdRestoreTest() {
+        hasInitializedInProcess = false
+        bypassed = false
+        globalMixMode = false
+        preampDb = 0.0f
+        volumeBoostDb = 0.0f
+        balance = 0.0f
+        preEqEnabled = true
+        channelSplitMode = false
+        preEqGains = FloatArray(PRE_EQ_BAND_COUNT) { 0.0f }
+        preEqGainsRight = FloatArray(PRE_EQ_BAND_COUNT) { 0.0f }
+        postEqEnabled = false
+        postEqGains = FloatArray(PRE_EQ_BAND_COUNT) { 0.0f }
+        mbcEnabled = false
+        limiterEnabled = true
+        virtualizerEnabled = false
+        virtualizerStrength = 0
+        activePresetName = "Manual"
+        lastError = null
+        activeSessions = emptyList()
+    }
+
     private fun safeFloat(raw: Any?, min: Float, max: Float, fallback: Float): Float {
         val num = (raw as? Number)?.toFloat() ?: return fallback
         if (!num.isFinite()) return fallback

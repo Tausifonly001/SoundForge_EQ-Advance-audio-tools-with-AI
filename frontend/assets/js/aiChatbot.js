@@ -77,6 +77,48 @@ const WEB_AI_PROVIDERS = [
 const AI_VAULT_STORAGE_KEY = 'soundforge_web_ai_vault_v1';
 const AI_CHATS_STORAGE_KEY = 'soundforge_web_ai_chats_v1';
 
+const WEB_GAIN_BEARING_FILTERS = new Set(['peaking', 'lowshelf', 'highshelf']);
+
+function normalizeChatbotFilterType(raw) {
+    if (typeof window.normalizeWebFilterType === 'function') {
+        return window.normalizeWebFilterType(raw);
+    }
+    if (raw === null || raw === undefined || typeof raw === 'boolean' || typeof raw === 'number' || typeof raw === 'object') {
+        return 'peaking';
+    }
+    const compact = String(raw).trim().toLowerCase().replace(/[^a-z]/g, '');
+    const map = {
+        peaking: 'peaking', peak: 'peaking', pk: 'peaking', bell: 'peaking', parametric: 'peaking', eq: 'peaking',
+        lowshelf: 'lowshelf', lshelf: 'lowshelf', ls: 'lowshelf', lsc: 'lowshelf', bassshelf: 'lowshelf',
+        highshelf: 'highshelf', hshelf: 'highshelf', hs: 'highshelf', hsc: 'highshelf', trebleshelf: 'highshelf',
+        highpass: 'highpass', hp: 'highpass', hpf: 'highpass', lowcut: 'highpass',
+        lowpass: 'lowpass', lp: 'lowpass', lpf: 'lowpass', highcut: 'lowpass',
+        bandpass: 'bandpass', bp: 'bandpass', bpf: 'bandpass',
+        notch: 'notch', bandstop: 'notch', bs: 'notch', bsf: 'notch', br: 'notch',
+        allpass: 'allpass', ap: 'allpass', apf: 'allpass',
+    };
+    return map[compact] || 'peaking';
+}
+
+function parseFiniteWebNumber(raw) {
+    if (raw === null || raw === undefined || typeof raw === 'boolean' || typeof raw === 'object') return null;
+    if (typeof raw === 'string' && raw.trim() === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+}
+
+function clampFiniteWeb(raw, min, max, fallback) {
+    const n = parseFiniteWebNumber(raw);
+    if (n === null) return fallback;
+    return Math.min(max, Math.max(min, n));
+}
+
+function parseValidWebFreq(raw) {
+    const n = parseFiniteWebNumber(raw);
+    if (n === null || n < 10 || n > 22050) return null;
+    return Math.min(20000, Math.max(20, n));
+}
+
 function findWebAiProvider(id) {
     return WEB_AI_PROVIDERS.find((p) => p.id === id) || WEB_AI_PROVIDERS[0];
 }
@@ -473,7 +515,8 @@ Return ONLY ONE valid JSON object (no commentary outside JSON):
 Rules:
 - If user only asks a question (no tuning requested), set "applySettings": false and omit "settings"/"actions".
 - Build on current live settings without wiping unrelated user preferences.
-- Keep EQ bands in [-18, +18] dB, preampDb negative enough to prevent clipping, limiterEnabled: true on heavy boosts.`;
+- Valid band filter "type" values on Web Audio: "peaking", "lowshelf", "highshelf", "highpass", "lowpass", "bandpass", "notch", "allpass" (use gain: 0 for pass/notch/allpass filters).
+- Keep EQ bands in [-18, +18] dB, Q in [0.35, 12.0], bassBoost in [-18, +18] dB, preampDb negative enough to prevent clipping, limiterEnabled: true on heavy boosts.`;
     }
 
     async sendMessage(promptText, overrideCfg = null) {
@@ -673,134 +716,324 @@ Rules:
     }
 
     sanitizeResponse(raw, ctx, usedModel) {
-        const s = { ...raw, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) };
-        const a = raw.actions && typeof raw.actions === 'object' ? raw.actions : raw;
+        const s = { ...raw, ...(raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings) ? raw.settings : {}) };
+        const a = raw.actions && typeof raw.actions === 'object' && !Array.isArray(raw.actions) ? raw.actions : raw;
         const reply = String(raw.reply || raw.summary || raw.message || '').trim() || 'Done.';
         const presetName = String(raw.presetName || 'AI Studio Profile').trim().slice(0, 36);
 
-        const dspKeys = ['consoleMode', 'bands', 'preampDb', 'preamp', 'outputGain', 'volumeBoostDb', 'limiterEnabled',
-            'bassBoost', 'bassGainDb', 'bassCutoffHz', 'subRumbleGuard', 'trebleAir', 'warmth', 'reverbEnabled',
-            'compressor', 'mbc', 'stereo', 'postEqEnabled'];
-        const actionKeys = ['autoEqQuery', 'savePresetTitle', 'bypassed', 'resetFlat', 'themeMode'];
-        const hasChanges = dspKeys.some((k) => k in s) || actionKeys.some((k) => k in a);
-        const applySettings = raw.applySettings !== false && (raw.applySettings === true || hasChanges);
+        const gainDspKeys = new Set([
+            'consoleMode', 'bands', 'preampDb', 'preamp', 'outputGain', 'volumeBoostDb',
+            'limiterEnabled', 'bassBoost', 'bassGainDb', 'bassEnabled', 'bassCutoffHz', 'bassQ',
+            'subRumbleGuard', 'subRumbleHz', 'trebleAir', 'warmth',
+        ]);
+        const dspKeys = [
+            'consoleMode', 'bands', 'preampDb', 'preamp', 'outputGain', 'volumeBoostDb', 'limiterEnabled',
+            'bassBoost', 'bassGainDb', 'bassEnabled', 'bassCutoffHz', 'bassShape', 'bassQ',
+            'subRumbleGuard', 'subRumbleHz', 'trebleAir', 'warmth',
+            'reverbEnabled', 'reverbSize', 'reverbMix', 'compressor', 'compressorEnabled',
+            'mbc', 'mbcEnabled', 'mbcBands', 'stereo', 'balance', 'postEqEnabled',
+        ];
+        const actionKeys = ['autoEqQuery', 'savePresetTitle', 'bypassed', 'resetFlat', 'themeMode', 'postEqEnabled'];
+        const hasDspKeys = dspKeys.some((k) => k in s);
+        const hasChanges = hasDspKeys || actionKeys.some((k) => k in a);
+        const explicitlyDisabled = raw.applySettings === false;
+        const applySettings = !explicitlyDisabled && (raw.applySettings === true || hasChanges);
 
         const patch = {};
         const badges = [];
         let maxBandGain = 0;
+        let bandSetUpdated = false;
+        const actionResetFlat = a.resetFlat === true;
 
         if (applySettings) {
+            if (!actionResetFlat && Array.isArray(ctx.currentBands)) {
+                for (const rawB of ctx.currentBands) {
+                    if (!rawB || typeof rawB !== 'object' || Array.isArray(rawB)) continue;
+                    const t = normalizeChatbotFilterType(rawB.type);
+                    if (rawB.enabled !== false && WEB_GAIN_BEARING_FILTERS.has(t)) {
+                        maxBandGain = Math.max(maxBandGain, clampFiniteWeb(rawB.gain, -18, 18, 0));
+                    }
+                }
+            }
+
             const prevMode = ctx.consoleMode || 'band10';
             const reqMode = typeof s.consoleMode === 'string' && ['band7', 'band10', 'band12', 'band31', 'custom'].includes(s.consoleMode)
                 ? s.consoleMode
                 : prevMode;
-            if (reqMode !== prevMode) badges.push(`Console: ${reqMode}`);
+            if (typeof s.consoleMode === 'string' && reqMode !== prevMode) badges.push(`Console: ${reqMode}`);
             patch.consoleMode = reqMode;
 
             const freqs = window.CONSOLE_FREQS?.[reqMode] || ctx.currentFreqs || window.DEFAULT_FREQUENCIES;
             if (Array.isArray(s.bands) && s.bands.length) {
-                const incoming = s.bands.slice(0, 35);
-                if (reqMode !== 'custom' && freqs.length) {
-                    patch.bands = freqs.map((tf, i) => {
-                        let best = null, bestDist = Infinity;
-                        for (const item of incoming) {
-                            const f = Number(item?.freq);
-                            if (!Number.isFinite(f) || f < 20) continue;
-                            const dist = Math.abs(Math.log(f) - Math.log(tf));
-                            if (dist < bestDist) { bestDist = dist; best = item; }
-                        }
-                        const g = best && bestDist < 0.7 ? Math.max(-18, Math.min(18, Number(best.gain) || 0)) : 0;
-                        const q = best ? Math.max(0.35, Math.min(12, Number(best.Q || best.q) || 1.4)) : 1.4;
-                        maxBandGain = Math.max(maxBandGain, g);
-                        return {
-                            id: `ai-${reqMode}-${i + 1}`,
-                            freq: tf,
-                            gain: Math.round(g * 10) / 10,
-                            Q: Math.round(q * 100) / 100,
-                            type: best?.type && window.FILTER_TYPES.includes(best.type) ? best.type : 'peaking',
-                            enabled: true,
-                            solo: false,
-                        };
-                    });
-                } else {
-                    patch.consoleMode = 'custom';
-                    patch.bands = incoming.map((b, i) => {
-                        const g = Math.max(-18, Math.min(18, Number(b?.gain) || 0));
-                        maxBandGain = Math.max(maxBandGain, g);
-                        return {
-                            id: `ai-custom-${i + 1}`,
-                            freq: Math.max(20, Math.min(20000, Number(b?.freq) || 1000)),
-                            gain: Math.round(g * 10) / 10,
-                            Q: Math.max(0.25, Math.min(18, Number(b?.Q || b?.q) || 1.4)),
-                            type: b?.type && window.FILTER_TYPES.includes(b.type) ? b.type : 'peaking',
-                            enabled: true,
-                            solo: false,
-                        };
+                const rawList = s.bands.filter((b) => b && typeof b === 'object' && !Array.isArray(b)).slice(0, 35);
+                const validIncoming = [];
+                for (const item of rawList) {
+                    const freq = parseValidWebFreq(item.freq);
+                    if (freq === null) continue;
+                    const type = normalizeChatbotFilterType(item.type);
+                    const gain = WEB_GAIN_BEARING_FILTERS.has(type)
+                        ? clampFiniteWeb(item.gain, -18, 18, 0)
+                        : 0;
+                    const q = clampFiniteWeb(item.Q ?? item.q, 0.35, 12.0, 1.41);
+                    const enabled = item.enabled !== false;
+                    validIncoming.push({
+                        freq,
+                        gain: Math.round(gain * 10) / 10,
+                        Q: Math.round(q * 100) / 100,
+                        type,
+                        enabled,
                     });
                 }
-                badges.push(`EQ: ${patch.bands.length} bands`);
+
+                if (validIncoming.length > 0) {
+                    bandSetUpdated = true;
+                    maxBandGain = 0;
+
+                    if (reqMode !== 'custom' && Array.isArray(freqs) && freqs.length) {
+                        const slotAssign = new Map();
+                        const slotDist = new Map();
+                        for (const item of validIncoming) {
+                            let bestIdx = -1;
+                            let bestDist = Infinity;
+                            for (let i = 0; i < freqs.length; i++) {
+                                const d = Math.abs(Math.log(item.freq) - Math.log(freqs[i]));
+                                if (d < bestDist) { bestDist = d; bestIdx = i; }
+                            }
+                            if (bestIdx >= 0 && bestDist < 0.7) {
+                                if (!slotDist.has(bestIdx) || bestDist < slotDist.get(bestIdx)) {
+                                    slotDist.set(bestIdx, bestDist);
+                                    slotAssign.set(bestIdx, item);
+                                }
+                            }
+                        }
+
+                        const preserveUntouched = reqMode === prevMode
+                            && !actionResetFlat
+                            && validIncoming.length < freqs.length
+                            && Array.isArray(ctx.currentBands)
+                            && ctx.currentBands.length === freqs.length;
+                        const existingBands = preserveUntouched ? ctx.currentBands : [];
+
+                        patch.bands = freqs.map((tf, i) => {
+                            const assigned = slotAssign.get(i);
+                            let g = 0;
+                            let q = 1.41;
+                            let type = 'peaking';
+                            let enabled = true;
+                            if (assigned) {
+                                g = assigned.gain;
+                                q = assigned.Q;
+                                type = assigned.type;
+                                enabled = assigned.enabled;
+                            } else if (preserveUntouched && existingBands[i] && typeof existingBands[i] === 'object') {
+                                const prev = existingBands[i];
+                                type = normalizeChatbotFilterType(prev.type);
+                                g = WEB_GAIN_BEARING_FILTERS.has(type) ? clampFiniteWeb(prev.gain, -18, 18, 0) : 0;
+                                q = clampFiniteWeb(prev.Q ?? prev.q, 0.35, 12.0, 1.41);
+                                enabled = prev.enabled !== false;
+                            }
+                            if (enabled && WEB_GAIN_BEARING_FILTERS.has(type)) {
+                                maxBandGain = Math.max(maxBandGain, g);
+                            }
+                            return {
+                                id: `ai-${reqMode}-${i + 1}`,
+                                freq: tf,
+                                gain: Math.round(g * 10) / 10,
+                                Q: Math.round(q * 100) / 100,
+                                type,
+                                enabled,
+                                solo: false,
+                            };
+                        });
+                    } else {
+                        patch.consoleMode = 'custom';
+                        patch.bands = validIncoming.map((b, i) => {
+                            if (b.enabled && WEB_GAIN_BEARING_FILTERS.has(b.type)) {
+                                maxBandGain = Math.max(maxBandGain, b.gain);
+                            }
+                            return {
+                                id: `ai-custom-${i + 1}`,
+                                freq: b.freq,
+                                gain: b.gain,
+                                Q: b.Q,
+                                type: b.type,
+                                enabled: b.enabled,
+                                solo: false,
+                            };
+                        });
+                    }
+                    badges.push(`EQ: ${patch.bands.length} bands`);
+                }
+            } else if (actionResetFlat) {
+                maxBandGain = 0;
             }
 
+            const prevEnh = ctx.enhancer && typeof ctx.enhancer === 'object' ? ctx.enhancer : {};
             const bassVal = s.bassBoost !== undefined ? s.bassBoost : s.bassGainDb;
+            const parsedBass = parseFiniteWebNumber(bassVal);
             const enh = {};
-            if (bassVal !== undefined) {
-                enh.bassBoost = Math.max(-24, Math.min(24, Number(bassVal) || 0));
-                badges.push(`Bass: ${enh.bassBoost >= 0 ? '+' : ''}${enh.bassBoost.toFixed(1)} dB`);
+            if (s.bassEnabled === false && bassVal === undefined) {
+                enh.bassBoost = 0;
+                badges.push('Bass: Off');
+            } else if (parsedBass !== null) {
+                const clampedBass = Math.min(18, Math.max(-18, parsedBass));
+                enh.bassBoost = s.bassEnabled === false ? 0 : clampedBass;
+                badges.push(enh.bassBoost === 0 && s.bassEnabled === false ? 'Bass: Off' : `Bass: ${enh.bassBoost >= 0 ? '+' : ''}${enh.bassBoost.toFixed(1)} dB`);
             }
-            if (s.bassCutoffHz !== undefined) enh.bassCutoffHz = Math.max(25, Math.min(250, Number(s.bassCutoffHz) || 85));
-            if (s.bassQ !== undefined) enh.bassQ = Math.max(0.4, Math.min(2.5, Number(s.bassQ) || 0.707));
+            const parsedBassCut = parseFiniteWebNumber(s.bassCutoffHz);
+            if (parsedBassCut !== null) enh.bassCutoffHz = Math.min(250, Math.max(25, parsedBassCut));
+            const parsedBassQ = parseFiniteWebNumber(s.bassQ);
+            if (parsedBassQ !== null) enh.bassQ = Math.min(2.5, Math.max(0.4, parsedBassQ));
             if (typeof s.subRumbleGuard === 'boolean') {
                 enh.subRumbleGuard = s.subRumbleGuard;
                 badges.push(`Rumble Guard: ${s.subRumbleGuard ? 'ON' : 'Off'}`);
             }
-            if (s.subRumbleHz !== undefined) enh.subRumbleHz = Math.max(18, Math.min(65, Number(s.subRumbleHz) || 28));
-            if (s.trebleAir !== undefined) {
-                enh.trebleAir = Math.max(0, Math.min(12, Number(s.trebleAir) || 0));
+            const parsedRumbleHz = parseFiniteWebNumber(s.subRumbleHz);
+            if (parsedRumbleHz !== null) enh.subRumbleHz = Math.min(65, Math.max(18, parsedRumbleHz));
+            const parsedAir = parseFiniteWebNumber(s.trebleAir);
+            if (parsedAir !== null) {
+                enh.trebleAir = Math.min(12, Math.max(0, parsedAir));
                 badges.push(`Air: +${enh.trebleAir.toFixed(1)} dB`);
             }
-            if (s.warmth !== undefined) {
-                enh.warmth = Math.max(0, Math.min(1, Number(s.warmth) || 0));
+            const parsedWarmth = parseFiniteWebNumber(s.warmth);
+            if (parsedWarmth !== null) {
+                enh.warmth = Math.min(1, Math.max(0, parsedWarmth));
                 badges.push(`Warmth: ${Math.round(enh.warmth * 100)}%`);
             }
             if (typeof s.reverbEnabled === 'boolean') enh.reverbEnabled = s.reverbEnabled;
-            if (s.reverbSize) enh.reverbSize = s.reverbSize;
-            if (s.reverbMix !== undefined) enh.reverbMix = Math.max(0, Math.min(1, Number(s.reverbMix) || 0.15));
+            if (['booth', 'studio', 'hall'].includes(s.reverbSize)) enh.reverbSize = s.reverbSize;
+            const parsedRevMix = parseFiniteWebNumber(s.reverbMix);
+            if (parsedRevMix !== null) enh.reverbMix = Math.min(1, Math.max(0, parsedRevMix));
             if (Object.keys(enh).length) patch.enhancer = enh;
 
-            if (s.stereo && typeof s.stereo === 'object') {
-                patch.stereo = s.stereo;
+            const st = {};
+            if (s.stereo && typeof s.stereo === 'object' && !Array.isArray(s.stereo)) {
+                const rawSt = s.stereo;
+                const w = parseFiniteWebNumber(rawSt.width);
+                const b = parseFiniteWebNumber(rawSt.balance);
+                const cf = parseFiniteWebNumber(rawSt.crossfeed);
+                if (w !== null) st.width = Math.min(2.0, Math.max(0, w));
+                if (b !== null) st.balance = Math.min(1, Math.max(-1, b));
+                if (cf !== null) st.crossfeed = Math.min(1, Math.max(0, cf));
+                if (typeof rawSt.mono === 'boolean') st.mono = rawSt.mono;
+                if (typeof rawSt.swapLR === 'boolean') st.swapLR = rawSt.swapLR;
+            }
+            const flatBal = parseFiniteWebNumber(s.balance);
+            if (flatBal !== null && !('balance' in st)) {
+                st.balance = Math.min(1, Math.max(-1, flatBal));
+            }
+            if (Object.keys(st).length) {
+                patch.stereo = st;
                 badges.push('Stereo Stage');
             }
-            if (s.compressor && typeof s.compressor === 'object') {
-                patch.compressor = s.compressor;
-                badges.push(`Comp: ${s.compressor.enabled ? 'ON' : 'Off'}`);
-            }
-            if (s.mbc && typeof s.mbc === 'object') {
-                patch.mbc = s.mbc;
-                badges.push(`3-Band MBC: ${s.mbc.enabled ? 'ON' : 'Off'}`);
-            }
-            if (s.outputGain !== undefined) {
-                patch.outputGain = Math.max(0.1, Math.min(2.0, Number(s.outputGain) || 1.0));
-                badges.push(`Master Gain: ${Math.round(patch.outputGain * 100)}%`);
-            } else if (s.volumeBoostDb !== undefined) {
-                const db = Math.max(0, Math.min(6, Number(s.volumeBoostDb) || 0));
-                patch.outputGain = Math.min(2.0, Math.pow(10, db / 20));
-                badges.push(`Vol Boost: +${db.toFixed(1)} dB`);
+
+            const prevComp = ctx.compressor && typeof ctx.compressor === 'object' ? ctx.compressor : {};
+            if ((s.compressor && typeof s.compressor === 'object' && !Array.isArray(s.compressor)) || typeof s.compressorEnabled === 'boolean') {
+                const rawC = s.compressor && typeof s.compressor === 'object' && !Array.isArray(s.compressor) ? s.compressor : {};
+                const compPatch = {};
+                if (typeof rawC.enabled === 'boolean') compPatch.enabled = rawC.enabled;
+                else if (typeof s.compressorEnabled === 'boolean') compPatch.enabled = s.compressorEnabled;
+                if ('threshold' in rawC || 'thresholdDb' in rawC) compPatch.threshold = clampFiniteWeb(rawC.threshold ?? rawC.thresholdDb, -60, 0, clampFiniteWeb(prevComp.threshold, -60, 0, -18));
+                if ('ratio' in rawC) compPatch.ratio = clampFiniteWeb(rawC.ratio, 1, 20, clampFiniteWeb(prevComp.ratio, 1, 20, 3.5));
+                if ('knee' in rawC || 'kneeDb' in rawC) compPatch.knee = clampFiniteWeb(rawC.knee ?? rawC.kneeDb, 0, 40, clampFiniteWeb(prevComp.knee, 0, 40, 12));
+                if ('makeup' in rawC || 'makeupDb' in rawC) compPatch.makeup = clampFiniteWeb(rawC.makeup ?? rawC.makeupDb, -12, 24, clampFiniteWeb(prevComp.makeup, -12, 24, 0));
+                if ('attack' in rawC) compPatch.attack = clampFiniteWeb(rawC.attack, 0.001, 0.5, clampFiniteWeb(prevComp.attack, 0.001, 0.5, 0.01));
+                else if ('attackMs' in rawC) compPatch.attack = clampFiniteWeb(parseFiniteWebNumber(rawC.attackMs) !== null ? Number(rawC.attackMs) / 1000 : null, 0.001, 0.5, clampFiniteWeb(prevComp.attack, 0.001, 0.5, 0.01));
+                if ('release' in rawC) compPatch.release = clampFiniteWeb(rawC.release, 0.02, 1.0, clampFiniteWeb(prevComp.release, 0.02, 1.0, 0.25));
+                else if ('releaseMs' in rawC) compPatch.release = clampFiniteWeb(parseFiniteWebNumber(rawC.releaseMs) !== null ? Number(rawC.releaseMs) / 1000 : null, 0.02, 1.0, clampFiniteWeb(prevComp.release, 0.02, 1.0, 0.25));
+                if (Object.keys(compPatch).length) {
+                    patch.compressor = compPatch;
+                    const effCompOn = 'enabled' in compPatch ? compPatch.enabled : Boolean(prevComp.enabled);
+                    badges.push(`Comp: ${effCompOn ? 'ON' : 'Off'}`);
+                }
             }
 
-            const bassPeak = Math.max(0, enh.bassBoost ?? (ctx.enhancer?.bassBoost || 0));
-            const airPeak = Math.max(0, enh.trebleAir ?? 0) * 0.5;
-            const estPeak = maxBandGain + bassPeak + airPeak;
-            let safePreamp = Math.max(-20, Math.min(6, Number(s.preampDb ?? s.preamp ?? ctx.preampDb ?? 0) || 0));
-            if (estPeak > 3.0) {
-                const minComp = -Math.min(estPeak * 0.72, 16);
-                if (safePreamp > minComp) safePreamp = Math.round(minComp * 10) / 10;
+            const prevMbc = ctx.mbc && typeof ctx.mbc === 'object' ? ctx.mbc : {};
+            const rawMbcObj = s.mbc && typeof s.mbc === 'object' && !Array.isArray(s.mbc) ? s.mbc : null;
+            const rawMbcEnabled = rawMbcObj?.enabled !== undefined ? rawMbcObj.enabled : s.mbcEnabled;
+            const rawMbcBands = Array.isArray(rawMbcObj?.bands) ? rawMbcObj.bands : (Array.isArray(s.mbcBands) ? s.mbcBands : null);
+            if (typeof rawMbcEnabled === 'boolean' || (rawMbcBands && rawMbcBands.length >= 3)) {
+                const prevBands = Array.isArray(prevMbc.bands) ? prevMbc.bands : [];
+                const mbcPatch = {};
+                if (typeof rawMbcEnabled === 'boolean') mbcPatch.enabled = rawMbcEnabled;
+                if (rawMbcBands && rawMbcBands.length >= 3) {
+                    const rawB1 = rawMbcBands[1] && typeof rawMbcBands[1] === 'object' ? rawMbcBands[1] : {};
+                    const rawB0 = rawMbcBands[0] && typeof rawMbcBands[0] === 'object' ? rawMbcBands[0] : {};
+                    const def1 = clampFiniteWeb(prevBands[1]?.cutoffHz, 300, 12000, 3200);
+                    const b1Cut = clampFiniteWeb(rawB1.cutoffHz, 300, 12000, def1);
+                    const def0 = clampFiniteWeb(prevBands[0]?.cutoffHz, 60, b1Cut - 150, 220);
+                    const b0Cut = clampFiniteWeb(rawB0.cutoffHz, 60, b1Cut - 150, def0);
+                    const cuts = [b0Cut, b1Cut, 20000];
+                    mbcPatch.bands = [0, 1, 2].map((i) => {
+                        const rawB = rawMbcBands[i] && typeof rawMbcBands[i] === 'object' && !Array.isArray(rawMbcBands[i]) ? rawMbcBands[i] : {};
+                        const prevB = prevBands[i] && typeof prevBands[i] === 'object' ? prevBands[i] : {};
+                        const rawAtkMs = parseFiniteWebNumber(rawB.attackMs);
+                        const rawRelMs = parseFiniteWebNumber(rawB.releaseMs);
+                        return {
+                            enabled: rawB.enabled !== undefined ? Boolean(rawB.enabled) : (prevB.enabled !== false),
+                            cutoffHz: cuts[i],
+                            threshold: clampFiniteWeb(rawB.threshold ?? rawB.thresholdDb, -60, 0, clampFiniteWeb(prevB.threshold, -60, 0, -18)),
+                            ratio: clampFiniteWeb(rawB.ratio, 1, 20, clampFiniteWeb(prevB.ratio, 1, 20, 3.0)),
+                            knee: clampFiniteWeb(rawB.knee ?? rawB.kneeDb, 0, 40, clampFiniteWeb(prevB.knee, 0, 40, 8)),
+                            attack: 'attack' in rawB
+                                ? clampFiniteWeb(rawB.attack, 0.001, 0.5, clampFiniteWeb(prevB.attack, 0.001, 0.5, 0.012))
+                                : (rawAtkMs !== null ? clampFiniteWeb(rawAtkMs / 1000, 0.001, 0.5, 0.012) : clampFiniteWeb(prevB.attack, 0.001, 0.5, 0.012)),
+                            release: 'release' in rawB
+                                ? clampFiniteWeb(rawB.release, 0.02, 1.0, clampFiniteWeb(prevB.release, 0.02, 1.0, 0.2))
+                                : (rawRelMs !== null ? clampFiniteWeb(rawRelMs / 1000, 0.02, 1.0, 0.2) : clampFiniteWeb(prevB.release, 0.02, 1.0, 0.2)),
+                            postGain: clampFiniteWeb(rawB.postGain ?? rawB.postGainDb, -18, 18, clampFiniteWeb(prevB.postGain, -18, 18, 0)),
+                        };
+                    });
+                }
+                patch.mbc = mbcPatch;
+                const effMbcOn = 'enabled' in mbcPatch ? mbcPatch.enabled : Boolean(prevMbc.enabled);
+                badges.push(mbcPatch.bands ? '3-Band MBC tuned' : `3-Band MBC: ${effMbcOn ? 'ON' : 'Off'}`);
             }
-            if (dspKeys.some((k) => k in s)) {
-                patch.preamp = safePreamp;
-                patch.limiterEnabled = typeof s.limiterEnabled === 'boolean' ? (s.limiterEnabled || estPeak > 2) : true;
-                badges.push(`Preamp: ${safePreamp.toFixed(1)} dB`);
-                if (patch.limiterEnabled) badges.push('Limiter: ON');
+
+            if (s.outputGain !== undefined) {
+                const prevOut = clampFiniteWeb(ctx.outputGainLinear, 0.1, 2.0, 1.0);
+                const parsedOut = parseFiniteWebNumber(s.outputGain);
+                if (parsedOut !== null) {
+                    patch.outputGain = Math.min(2.0, Math.max(0.1, parsedOut));
+                    badges.push(`Master Gain: ${Math.round(patch.outputGain * 100)}%`);
+                } else {
+                    patch.outputGain = prevOut;
+                }
+            } else if (s.volumeBoostDb !== undefined) {
+                const parsedVol = parseFiniteWebNumber(s.volumeBoostDb);
+                if (parsedVol !== null) {
+                    const db = Math.max(0, Math.min(6, parsedVol));
+                    patch.outputGain = Math.min(2.0, Math.pow(10, db / 20));
+                    badges.push(`Vol Boost: +${db.toFixed(1)} dB`);
+                }
+            }
+
+            const hasGainChange = bandSetUpdated || Object.keys(s).some((k) => gainDspKeys.has(k) && k !== 'bands');
+            if (hasGainChange) {
+                const bassPeak = Math.max(0, enh.bassBoost !== undefined ? enh.bassBoost : clampFiniteWeb(prevEnh.bassBoost, -18, 18, 0));
+                const airPeak = Math.max(0, enh.trebleAir !== undefined ? enh.trebleAir : clampFiniteWeb(prevEnh.trebleAir, 0, 12, 0)) * 0.5;
+                const effOutGain = patch.outputGain !== undefined ? patch.outputGain : clampFiniteWeb(ctx.outputGainLinear, 0.1, 2.0, 1.0);
+                const outBoostDb = effOutGain > 1.0 ? 20 * Math.log10(effOutGain) : 0;
+                const estPeak = maxBandGain + bassPeak + airPeak + outBoostDb;
+
+                const prevPreamp = clampFiniteWeb(ctx.preampDb, -20, 6, 0);
+                const rawPreamp = s.preampDb !== undefined ? s.preampDb : s.preamp;
+                let safePreamp = rawPreamp !== undefined ? clampFiniteWeb(rawPreamp, -20, 6, prevPreamp) : prevPreamp;
+                if (estPeak > 3.0) {
+                    const minComp = -Math.min(estPeak * 0.72, 16);
+                    if (safePreamp > minComp) safePreamp = Math.round(minComp * 10) / 10;
+                }
+                if (safePreamp !== prevPreamp || rawPreamp !== undefined || estPeak > 3.0) {
+                    patch.preamp = safePreamp;
+                    badges.push(`Preamp: ${safePreamp.toFixed(1)} dB`);
+                }
+
+                const prevLimOn = ctx.limiterEnabled !== false;
+                const effLimOn = typeof s.limiterEnabled === 'boolean'
+                    ? (s.limiterEnabled || estPeak > 2.0)
+                    : (estPeak > 2.0 ? true : prevLimOn);
+                patch.limiterEnabled = effLimOn;
+                if (effLimOn) badges.push('Limiter: ON');
             }
         }
 
@@ -812,10 +1045,10 @@ Rules:
             patch,
             badges,
             actions: {
-                autoEqQuery: typeof a.autoEqQuery === 'string' ? a.autoEqQuery.trim() : null,
-                savePresetTitle: typeof a.savePresetTitle === 'string' ? a.savePresetTitle.trim() : null,
+                autoEqQuery: typeof a.autoEqQuery === 'string' && a.autoEqQuery.trim() ? a.autoEqQuery.trim() : null,
+                savePresetTitle: typeof a.savePresetTitle === 'string' && a.savePresetTitle.trim() ? a.savePresetTitle.trim() : null,
                 bypassed: typeof a.bypassed === 'boolean' ? a.bypassed : null,
-                resetFlat: a.resetFlat === true,
+                resetFlat: actionResetFlat,
                 themeMode: ['cyanSlate', 'amoledDark', 'daylightStudio'].includes(a.themeMode) ? a.themeMode : null,
                 postEqEnabled: typeof a.postEqEnabled === 'boolean' ? a.postEqEnabled : null,
             },
@@ -825,46 +1058,56 @@ Rules:
     applyResultToStudio(result) {
         if (!result.applySettings) return [];
         const ae = this.audioEngine;
+        const rollbackSnap = ae.exportPresetData();
+        const rollbackTheme = this.getThemeMode();
         ae.recordUndoImmediate();
         const badges = [...result.badges];
 
-        if (result.actions.resetFlat) {
-            ae.resetEQ();
-            badges.push('Reset Flat');
-        }
-        if (Object.keys(result.patch).length) {
-            ae.applyPreset(result.patch, { recordUndo: false });
-        }
-        if (result.actions.bypassed !== null) {
-            ae.setBypass(result.actions.bypassed);
-            badges.push(result.actions.bypassed ? 'DSP Bypassed' : 'DSP Active');
-        }
-        if (result.actions.postEqEnabled !== null) {
-            ae.setPostEqEnabled(result.actions.postEqEnabled);
-            badges.push(`PostEQ: ${result.actions.postEqEnabled ? 'ON' : 'Off'}`);
-        }
-        if (result.actions.autoEqQuery) {
-            const q = result.actions.autoEqQuery.toLowerCase();
-            if (q === 'clear' || q === 'off' || q === 'none') {
-                ae.clearPostEqLayer();
-                badges.push('PostEQ Cleared');
-            } else if (typeof window.searchAutoEqCatalog === 'function') {
-                const matches = window.searchAutoEqCatalog(result.actions.autoEqQuery);
-                if (matches.length) {
-                    ae.applyToCorrectionLayer(matches[0].displayName, matches[0].toDspConfig());
-                    badges.push(`AutoEQ: ${matches[0].displayName}`);
+        try {
+            if (result.actions.resetFlat) {
+                ae.resetEQ();
+                badges.push('Reset Flat');
+            }
+            if (Object.keys(result.patch).length) {
+                ae.applyPreset(result.patch, { recordUndo: false });
+            }
+            if (result.actions.bypassed !== null) {
+                ae.setBypass(result.actions.bypassed);
+                badges.push(result.actions.bypassed ? 'DSP Bypassed' : 'DSP Active');
+            }
+            if (result.actions.postEqEnabled !== null) {
+                ae.setPostEqEnabled(result.actions.postEqEnabled, { recordUndo: false });
+                badges.push(`PostEQ: ${result.actions.postEqEnabled ? 'ON' : 'Off'}`);
+            }
+            if (result.actions.autoEqQuery) {
+                const q = result.actions.autoEqQuery.toLowerCase();
+                if (q === 'clear' || q === 'off' || q === 'none') {
+                    ae.clearPostEqLayer({ recordUndo: false });
+                    badges.push('PostEQ Cleared');
+                } else if (typeof window.searchAutoEqCatalog === 'function') {
+                    const matches = window.searchAutoEqCatalog(result.actions.autoEqQuery);
+                    if (matches.length) {
+                        ae.applyToCorrectionLayer(matches[0].displayName, matches[0].toDspConfig(), { recordUndo: false });
+                        badges.push(`AutoEQ: ${matches[0].displayName}`);
+                    }
                 }
             }
+            if (result.actions.themeMode) {
+                this.setThemeMode(result.actions.themeMode);
+                badges.push(`Theme: ${result.actions.themeMode}`);
+            }
+            if (result.actions.savePresetTitle) {
+                this.saveLocalPreset(result.actions.savePresetTitle, ae.exportPresetData());
+                badges.push(`Saved: ${result.actions.savePresetTitle}`);
+            }
+            ae._lastUndoCheckpoint = ae.exportPresetData();
+            return Array.from(new Set(badges));
+        } catch (err) {
+            ae.applyPreset(rollbackSnap, { recordUndo: false });
+            this.setThemeMode(rollbackTheme);
+            if (ae.undoStack.length > 0) ae.undoStack.pop();
+            throw err;
         }
-        if (result.actions.themeMode) {
-            this.setThemeMode(result.actions.themeMode);
-            badges.push(`Theme: ${result.actions.themeMode}`);
-        }
-        if (result.actions.savePresetTitle) {
-            this.saveLocalPreset(result.actions.savePresetTitle, ae.exportPresetData());
-            badges.push(`Saved: ${result.actions.savePresetTitle}`);
-        }
-        return Array.from(new Set(badges));
     }
 }
 
@@ -872,4 +1115,5 @@ window.WEB_AI_PROVIDERS = WEB_AI_PROVIDERS;
 window.findWebAiProvider = findWebAiProvider;
 window.normalizeWebChatCompletionsUrl = normalizeWebChatCompletionsUrl;
 window.normalizeWebModelsUrl = normalizeWebModelsUrl;
+window.normalizeChatbotFilterType = normalizeChatbotFilterType;
 window.SoundForgeWebAiChatbot = SoundForgeWebAiChatbot;

@@ -416,9 +416,57 @@ Uri? normalizeModelsUrl(String rawUrl) {
   return parsed.replace(path: '$path/models');
 }
 
+const Set<String> kAiSupportedFilterTypes = {
+  'peaking',
+  'lowshelf',
+  'highshelf',
+  'highpass',
+  'lowpass',
+  'bandpass',
+  'notch',
+};
+
+const Set<String> kAiGainBearingFilterTypes = {
+  'peaking',
+  'lowshelf',
+  'highshelf',
+};
+
+/// Normalizes case, separators, and common DSP aliases into canonical Android filter IDs.
+/// Rejects unsupported types (e.g. Web-only allpass or unknown identifiers) safely to 'peaking'.
+String normalizeAiFilterType(dynamic raw) {
+  if (raw == null || raw is bool || raw is num || raw is Map || raw is Iterable) {
+    return 'peaking';
+  }
+  final compact = raw.toString().trim().toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  return switch (compact) {
+    'peaking' || 'peak' || 'pk' || 'bell' || 'parametric' || 'eq' => 'peaking',
+    'lowshelf' || 'lshelf' || 'ls' || 'lsc' || 'bassshelf' => 'lowshelf',
+    'highshelf' || 'hshelf' || 'hs' || 'hsc' || 'trebleshelf' => 'highshelf',
+    'highpass' || 'hp' || 'hpf' || 'lowcut' => 'highpass',
+    'lowpass' || 'lp' || 'lpf' || 'highcut' => 'lowpass',
+    'bandpass' || 'bp' || 'bpf' => 'bandpass',
+    'notch' || 'bandstop' || 'bs' || 'bsf' || 'br' => 'notch',
+    _ => 'peaking',
+  };
+}
+
+double? _parseValidFinite(dynamic raw) {
+  if (raw == null || raw is bool || raw is Map || raw is Iterable) return null;
+  final parsed = raw is num ? raw.toDouble() : double.tryParse(raw.toString().trim());
+  if (parsed == null || parsed.isNaN || parsed.isInfinite) return null;
+  return parsed;
+}
+
+double? _parseValidAiFreq(dynamic raw) {
+  final parsed = _parseValidFinite(raw);
+  if (parsed == null || parsed < 10.0 || parsed > 22050.0) return null;
+  return parsed.clamp(20.0, 20000.0).toDouble();
+}
+
 double _clampFinite(dynamic raw, double min, double max, double fallback) {
-  final parsed = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
-  if (parsed == null || parsed.isNaN || parsed.isInfinite) return fallback;
+  final parsed = _parseValidFinite(raw);
+  if (parsed == null) return fallback;
   return parsed.clamp(min, max).toDouble();
 }
 
@@ -951,7 +999,8 @@ Response Format: ALWAYS respond with ONE valid JSON object (no text outside JSON
 Rules:
 - If the user is ONLY asking a question or chatting (e.g. "abhi kya settings hain?", "limiter kya karta hai?"), set "applySettings": false and omit "settings"/"actions".
 - When changing settings, ONLY include fields that should change (or refined values building on previous turns + live state). Never reset controls user previously set unless asked.
-- Safe gains: EQ bands [-18, +18] dB, bassGainDb [-18, +18] dB, volumeBoostDb [0, 15] dB, negative preampDb + limiterEnabled=true on heavy boosts.
+- Valid band filter "type" values on Android: "peaking", "lowshelf", "highshelf", "highpass", "lowpass", "bandpass", "notch" (use gain: 0 for pass/notch filters).
+- Safe gains: EQ bands [-18, +18] dB, Q [0.35, 12.0], bassGainDb [-18, +18] dB, volumeBoostDb [0, 15] dB, negative preampDb + limiterEnabled=true on heavy boosts.
 - consoleMode options: band7 ([63..16k]), band10 ([32..16k]), band12 ([25..16k]), band31 (20..20k), or custom.
 ''';
   }
@@ -977,12 +1026,42 @@ AiTuneResult sanitizeAiTuningResponse(
       ? rawName.substring(0, math.min(rawName.length, 36))
       : 'AI Assistant Profile';
 
+  final nestedMbc = settingsInput['mbc'] is Map
+      ? Map<String, dynamic>.from(settingsInput['mbc'] as Map)
+      : null;
+  final nestedStereo = settingsInput['stereo'] is Map
+      ? Map<String, dynamic>.from(settingsInput['stereo'] as Map)
+      : null;
+
+  const gainDspKeys = {
+    'bands',
+    'consoleMode',
+    'bassEnabled',
+    'bassGainDb',
+    'bassBoost',
+    'bassCutoffHz',
+    'bassShape',
+    'bassQ',
+    'subRumbleGuard',
+    'subRumbleHz',
+    'preampDb',
+    'preamp',
+    'volumeBoostDb',
+    'outputGain',
+    'equalLoudnessEnabled',
+    'equalLoudnessStrength',
+    'equalLoudnessRefRatio',
+    'limiterEnabled',
+    'limiterThresholdDb',
+  };
+
   final hasDspKeys = settingsInput.keys.any(
     const {
       'bands',
       'consoleMode',
       'bassEnabled',
       'bassGainDb',
+      'bassBoost',
       'bassCutoffHz',
       'bassShape',
       'bassQ',
@@ -991,7 +1070,9 @@ AiTuneResult sanitizeAiTuningResponse(
       'preampDb',
       'preamp',
       'volumeBoostDb',
+      'outputGain',
       'balance',
+      'stereo',
       'channelSplitMode',
       'virtualizerEnabled',
       'virtualizerStrengthPct',
@@ -1000,6 +1081,7 @@ AiTuneResult sanitizeAiTuningResponse(
       'equalLoudnessRefRatio',
       'mbcEnabled',
       'mbcBands',
+      'mbc',
       'limiterEnabled',
       'limiterThresholdDb',
       'postEqEnabled',
@@ -1012,7 +1094,8 @@ AiTuneResult sanitizeAiTuningResponse(
       actionsMap['themeMode'] is String ||
       actionsMap['autoSwitchByRoute'] is bool ||
       actionsMap['autoSwitchByApp'] is bool ||
-      actionsMap['manualOverrideActive'] is bool;
+      actionsMap['manualOverrideActive'] is bool ||
+      actionsMap['postEqEnabled'] is bool;
 
   final explicitlyDisabled = raw['applySettings'] == false;
   final applySettings = !explicitlyDisabled && (raw['applySettings'] == true || hasDspKeys || hasActionKeys);
@@ -1047,72 +1130,149 @@ AiTuneResult sanitizeAiTuningResponse(
             ? (studioContext['currentFreqs'] as List).whereType<num>().map((e) => e.toDouble()).toList()
             : kConsoleFreqsByMode['band10']!);
 
+    final actionResetFlat = actionsMap['resetFlat'] == true;
     double maxBandGain = 0.0;
-    if (settingsInput['bands'] is List && (settingsInput['bands'] as List).isNotEmpty) {
-      final incoming = (settingsInput['bands'] as List).whereType<Map>().take(35).toList();
-      final safeBands = <Map<String, dynamic>>[];
+    bool bandSetUpdated = false;
 
-      if (targetConsole != 'custom' && targetFreqs.isNotEmpty) {
-        for (int i = 0; i < targetFreqs.length; i++) {
-          final targetFreq = targetFreqs[i];
-          Map? bestMatch;
-          double bestDist = double.infinity;
-          for (final item in incoming) {
-            final f = _clampFinite(item['freq'], 20.0, 20000.0, -1);
-            if (f <= 0) continue;
-            final dist = (math.log(f) - math.log(targetFreq)).abs();
-            if (dist < bestDist) {
-              bestDist = dist;
-              bestMatch = item;
-            }
-          }
-          final gain = bestMatch != null && bestDist < 0.7
-              ? _clampFinite(bestMatch['gain'], -18.0, 18.0, 0.0)
-              : 0.0;
-          final q = bestMatch != null ? _clampFinite(bestMatch['Q'] ?? bestMatch['q'], 0.35, 10.0, 1.41) : 1.41;
-          final rawType = bestMatch?['type']?.toString() ?? 'peaking';
-          final filterType = (rawType == 'lowShelf' || rawType == 'highShelf') ? rawType : 'peaking';
-          maxBandGain = math.max(maxBandGain, gain);
-          safeBands.add({
-            'id': 'ai_${targetConsole}_$i',
-            'freq': targetFreq,
-            'gain': double.parse(gain.toStringAsFixed(1)),
-            'Q': double.parse(q.toStringAsFixed(2)),
-            'type': filterType,
-          });
+    if (!actionResetFlat && studioContext['currentBands'] is List && studioContext['preEqEnabled'] != false) {
+      for (final rawExisting in (studioContext['currentBands'] as List).whereType<Map>()) {
+        final enabled = rawExisting['enabled'] != false;
+        final type = normalizeAiFilterType(rawExisting['type']);
+        if (enabled && kAiGainBearingFilterTypes.contains(type)) {
+          maxBandGain = math.max(maxBandGain, _clampFinite(rawExisting['gain'], -18.0, 18.0, 0.0));
         }
-        patch['consoleMode'] = targetConsole;
-      } else {
-        for (int i = 0; i < incoming.length; i++) {
-          final item = incoming[i];
-          final freq = _clampFinite(item['freq'], 20.0, 20000.0, 1000.0);
-          final gain = _clampFinite(item['gain'], -18.0, 18.0, 0.0);
-          final q = _clampFinite(item['Q'] ?? item['q'], 0.35, 12.0, 1.41);
-          final rawType = item['type']?.toString() ?? 'peaking';
-          final filterType = (rawType == 'lowShelf' || rawType == 'highShelf') ? rawType : 'peaking';
-          maxBandGain = math.max(maxBandGain, gain);
-          safeBands.add({
-            'id': 'ai_custom_$i',
-            'freq': freq,
-            'gain': double.parse(gain.toStringAsFixed(1)),
-            'Q': double.parse(q.toStringAsFixed(2)),
-            'type': filterType,
-          });
-        }
-        patch['consoleMode'] = 'custom';
       }
-      patch['bands'] = safeBands;
-      patch['preEqEnabled'] = true;
-      badges.add('EQ: ${safeBands.length} bands');
     }
 
+    if (settingsInput['bands'] is List && (settingsInput['bands'] as List).isNotEmpty) {
+      final rawList = (settingsInput['bands'] as List).whereType<Map>().take(35).toList();
+      final sanitizedIncoming = <Map<String, dynamic>>[];
+      for (final item in rawList) {
+        final freq = _parseValidAiFreq(item['freq']);
+        if (freq == null) continue;
+        final filterType = normalizeAiFilterType(item['type']);
+        final gain = kAiGainBearingFilterTypes.contains(filterType)
+            ? _clampFinite(item['gain'], -18.0, 18.0, 0.0)
+            : 0.0;
+        final q = _clampFinite(item['Q'] ?? item['q'], 0.35, 12.0, 1.41);
+        final enabled = item['enabled'] != false;
+        sanitizedIncoming.add({
+          'freq': freq,
+          'gain': double.parse(gain.toStringAsFixed(1)),
+          'Q': double.parse(q.toStringAsFixed(2)),
+          'type': filterType,
+          'enabled': enabled,
+        });
+      }
+
+      if (sanitizedIncoming.isNotEmpty) {
+        bandSetUpdated = true;
+        maxBandGain = 0.0;
+        final safeBands = <Map<String, dynamic>>[];
+
+        if (targetConsole != 'custom' && targetFreqs.isNotEmpty) {
+          final slotAssign = <int, Map<String, dynamic>>{};
+          final slotDist = <int, double>{};
+          for (final item in sanitizedIncoming) {
+            final f = item['freq'] as double;
+            int bestIdx = -1;
+            double bestDist = double.infinity;
+            for (int i = 0; i < targetFreqs.length; i++) {
+              final d = (math.log(f) - math.log(targetFreqs[i])).abs();
+              if (d < bestDist) {
+                bestDist = d;
+                bestIdx = i;
+              }
+            }
+            if (bestIdx >= 0 && bestDist < 0.7) {
+              if (!slotDist.containsKey(bestIdx) || bestDist < slotDist[bestIdx]!) {
+                slotDist[bestIdx] = bestDist;
+                slotAssign[bestIdx] = item;
+              }
+            }
+          }
+
+          final preserveUntouched = targetConsole == prevConsole &&
+              !actionResetFlat &&
+              sanitizedIncoming.length < targetFreqs.length &&
+              studioContext['currentBands'] is List &&
+              (studioContext['currentBands'] as List).length == targetFreqs.length;
+          final existingBands = preserveUntouched
+              ? (studioContext['currentBands'] as List).whereType<Map>().toList()
+              : const <Map>[];
+
+          for (int i = 0; i < targetFreqs.length; i++) {
+            final targetFreq = targetFreqs[i];
+            final assigned = slotAssign[i];
+            double g = 0.0;
+            double q = 1.41;
+            String type = 'peaking';
+            bool enabled = true;
+            if (assigned != null) {
+              g = assigned['gain'] as double;
+              q = assigned['Q'] as double;
+              type = assigned['type'] as String;
+              enabled = assigned['enabled'] as bool;
+            } else if (preserveUntouched && i < existingBands.length) {
+              final prev = existingBands[i];
+              type = normalizeAiFilterType(prev['type']);
+              g = kAiGainBearingFilterTypes.contains(type)
+                  ? _clampFinite(prev['gain'], -18.0, 18.0, 0.0)
+                  : 0.0;
+              q = _clampFinite(prev['Q'] ?? prev['q'], 0.35, 12.0, 1.41);
+              enabled = prev['enabled'] != false;
+            }
+            if (enabled && kAiGainBearingFilterTypes.contains(type)) {
+              maxBandGain = math.max(maxBandGain, g);
+            }
+            safeBands.add({
+              'id': 'ai_${targetConsole}_$i',
+              'freq': targetFreq,
+              'gain': double.parse(g.toStringAsFixed(1)),
+              'Q': double.parse(q.toStringAsFixed(2)),
+              'type': type,
+              'enabled': enabled,
+            });
+          }
+          patch['consoleMode'] = targetConsole;
+        } else {
+          for (int i = 0; i < sanitizedIncoming.length; i++) {
+            final item = sanitizedIncoming[i];
+            final g = item['gain'] as double;
+            final type = item['type'] as String;
+            final enabled = item['enabled'] as bool;
+            if (enabled && kAiGainBearingFilterTypes.contains(type)) {
+              maxBandGain = math.max(maxBandGain, g);
+            }
+            safeBands.add({
+              'id': 'ai_custom_$i',
+              'freq': item['freq'],
+              'gain': g,
+              'Q': item['Q'],
+              'type': type,
+              'enabled': enabled,
+            });
+          }
+          patch['consoleMode'] = 'custom';
+        }
+        patch['bands'] = safeBands;
+        patch['preEqEnabled'] = true;
+        badges.add('EQ: ${safeBands.length} bands');
+      }
+    } else if (actionResetFlat) {
+      maxBandGain = 0.0;
+    }
+
+    final rawBassGain = settingsInput.containsKey('bassGainDb')
+        ? settingsInput['bassGainDb']
+        : settingsInput['bassBoost'];
+    final hasBassGain = rawBassGain != null;
     final bassEnabled = settingsInput['bassEnabled'] is bool
         ? settingsInput['bassEnabled'] as bool
-        : (settingsInput['bassGainDb'] != null ? true : studioContext['bassEnabled'] == true);
-    final bassGainDb = settingsInput.containsKey('bassGainDb')
-        ? _clampFinite(settingsInput['bassGainDb'], -18.0, 18.0, 0.0)
-        : _clampFinite(studioContext['bassGainDb'], -18.0, 18.0, 0.0);
-    if (settingsInput.containsKey('bassEnabled') || settingsInput.containsKey('bassGainDb')) {
+        : (hasBassGain ? true : studioContext['bassEnabled'] == true);
+    final prevBassDb = _clampFinite(studioContext['bassGainDb'], -18.0, 18.0, 0.0);
+    final bassGainDb = hasBassGain ? _clampFinite(rawBassGain, -18.0, 18.0, prevBassDb) : prevBassDb;
+    if (settingsInput['bassEnabled'] is bool || hasBassGain) {
       patch['bassEnabled'] = bassEnabled;
       patch['bassGainDb'] = bassGainDb;
       badges.add(
@@ -1122,30 +1282,58 @@ AiTuneResult sanitizeAiTuningResponse(
       );
     }
     if (settingsInput.containsKey('bassCutoffHz')) {
-      patch['bassCutoffHz'] = _clampFinite(settingsInput['bassCutoffHz'], 25.0, 250.0, 85.0);
+      patch['bassCutoffHz'] = _clampFinite(
+        settingsInput['bassCutoffHz'],
+        25.0,
+        250.0,
+        _clampFinite(studioContext['bassCutoffHz'], 25.0, 250.0, 85.0),
+      );
     }
     if (settingsInput['bassShape'] == 'shelf' || settingsInput['bassShape'] == 'punch') {
       patch['bassShape'] = settingsInput['bassShape'];
     }
     if (settingsInput.containsKey('bassQ')) {
-      patch['bassQ'] = _clampFinite(settingsInput['bassQ'], 0.4, 2.5, 0.9);
+      patch['bassQ'] = _clampFinite(
+        settingsInput['bassQ'],
+        0.4,
+        2.5,
+        _clampFinite(studioContext['bassQ'], 0.4, 2.5, 0.9),
+      );
     }
     if (settingsInput['subRumbleGuard'] is bool) patch['subRumbleGuard'] = settingsInput['subRumbleGuard'];
     if (settingsInput.containsKey('subRumbleHz')) {
-      patch['subRumbleHz'] = _clampFinite(settingsInput['subRumbleHz'], 18.0, 65.0, 26.0);
+      patch['subRumbleHz'] = _clampFinite(
+        settingsInput['subRumbleHz'],
+        18.0,
+        65.0,
+        _clampFinite(studioContext['subRumbleHz'], 18.0, 65.0, 26.0),
+      );
     }
 
-    final volumeBoostDb = settingsInput.containsKey('volumeBoostDb')
-        ? _clampFinite(settingsInput['volumeBoostDb'], 0.0, 15.0, 0.0)
-        : _clampFinite(studioContext['volumeBoostDb'], 0.0, 15.0, 0.0);
+    double? requestedVolBoost;
+    final prevVol = _clampFinite(studioContext['volumeBoostDb'], 0.0, 15.0, 0.0);
     if (settingsInput.containsKey('volumeBoostDb')) {
-      patch['volumeBoostDb'] = volumeBoostDb;
+      requestedVolBoost = _clampFinite(settingsInput['volumeBoostDb'], 0.0, 15.0, prevVol);
+    } else if (settingsInput.containsKey('outputGain')) {
+      final lin = _parseValidFinite(settingsInput['outputGain']);
+      if (lin != null) {
+        final safeLin = lin.clamp(1.0, 5.623);
+        requestedVolBoost = safeLin > 1.0 ? (20.0 * math.log(safeLin) / math.ln10).clamp(0.0, 15.0) : 0.0;
+      }
+    }
+    final volumeBoostDb = requestedVolBoost ?? prevVol;
+    if (requestedVolBoost != null) {
+      patch['volumeBoostDb'] = double.parse(volumeBoostDb.toStringAsFixed(1));
       badges.add('Vol Boost: +${volumeBoostDb.toStringAsFixed(1)} dB');
     }
 
-    if (settingsInput.containsKey('balance')) {
-      patch['balance'] = _clampFinite(settingsInput['balance'], -1.0, 1.0, 0.0);
-      badges.add('L/R Balance');
+    if (settingsInput.containsKey('balance') || (nestedStereo != null && nestedStereo.containsKey('balance'))) {
+      final rawBal = settingsInput.containsKey('balance') ? settingsInput['balance'] : nestedStereo?['balance'];
+      final parsedBal = _parseValidFinite(rawBal);
+      if (parsedBal != null) {
+        patch['balance'] = parsedBal.clamp(-1.0, 1.0).toDouble();
+        badges.add('L/R Balance');
+      }
     }
     if (settingsInput['channelSplitMode'] is bool) {
       patch['channelSplitMode'] = settingsInput['channelSplitMode'];
@@ -1176,33 +1364,40 @@ AiTuneResult sanitizeAiTuningResponse(
       patch['equalLoudnessRefRatio'] = _clampFinite(settingsInput['equalLoudnessRefRatio'], 0.4, 1.0, 0.75);
     }
 
-    if (settingsInput['mbcEnabled'] is bool) {
-      patch['mbcEnabled'] = settingsInput['mbcEnabled'];
-      if (settingsInput['mbcBands'] is! List) {
-        badges.add('3-Band MBC: ${(patch['mbcEnabled'] as bool) ? "ON" : "Off"}');
+    final rawMbcEnabled = settingsInput['mbcEnabled'] ?? nestedMbc?['enabled'];
+    final rawMbcBands = settingsInput['mbcBands'] ?? nestedMbc?['bands'];
+    if (rawMbcEnabled is bool) {
+      patch['mbcEnabled'] = rawMbcEnabled;
+      if (rawMbcBands is! List) {
+        badges.add('3-Band MBC: ${rawMbcEnabled ? "ON" : "Off"}');
       }
     }
-    if (settingsInput['mbcBands'] is List && (settingsInput['mbcBands'] as List).length >= 3) {
-      final rawMbc = settingsInput['mbcBands'] as List;
-      final b1Cut = rawMbc[1] is Map ? _clampFinite((rawMbc[1] as Map)['cutoffHz'], 300.0, 12000.0, 3200.0) : 3200.0;
-      final b0Cut = rawMbc[0] is Map
-          ? _clampFinite((rawMbc[0] as Map)['cutoffHz'], 60.0, b1Cut - 150.0, 220.0)
+    if (rawMbcBands is List && rawMbcBands.length >= 3) {
+      final b1Cut = rawMbcBands[1] is Map ? _clampFinite((rawMbcBands[1] as Map)['cutoffHz'], 300.0, 12000.0, 3200.0) : 3200.0;
+      final b0Cut = rawMbcBands[0] is Map
+          ? _clampFinite((rawMbcBands[0] as Map)['cutoffHz'], 60.0, b1Cut - 150.0, 220.0)
           : 220.0;
       final cuts = [b0Cut, b1Cut, 20000.0];
       patch['mbcBands'] = List<Map<String, dynamic>>.generate(3, (i) {
-        final m = rawMbc[i] is Map ? rawMbc[i] as Map : const {};
+        final m = rawMbcBands[i] is Map ? rawMbcBands[i] as Map : const {};
+        final atkMs = m.containsKey('attackMs')
+            ? _clampFinite(m['attackMs'], 1.0, 500.0, 12.0)
+            : (m.containsKey('attack') ? _clampFinite(m['attack'], 0.001, 0.5, 0.012) * 1000.0 : 12.0);
+        final relMs = m.containsKey('releaseMs')
+            ? _clampFinite(m['releaseMs'], 20.0, 1000.0, 200.0)
+            : (m.containsKey('release') ? _clampFinite(m['release'], 0.02, 1.0, 0.2) * 1000.0 : 200.0);
         return {
           'enabled': m['enabled'] != false,
           'cutoffHz': cuts[i],
-          'thresholdDb': _clampFinite(m['thresholdDb'], -60.0, 0.0, -18.0),
+          'thresholdDb': _clampFinite(m['thresholdDb'] ?? m['threshold'], -60.0, 0.0, -18.0),
           'ratio': _clampFinite(m['ratio'], 1.0, 20.0, 3.0),
-          'kneeDb': _clampFinite(m['kneeDb'], 0.0, 40.0, 8.0),
-          'attackMs': _clampFinite(m['attackMs'], 1.0, 500.0, 12.0),
-          'releaseMs': _clampFinite(m['releaseMs'], 20.0, 1000.0, 200.0),
+          'kneeDb': _clampFinite(m['kneeDb'] ?? m['knee'], 0.0, 40.0, 8.0),
+          'attackMs': atkMs,
+          'releaseMs': relMs,
           'noiseGateDb': _clampFinite(m['noiseGateDb'], -90.0, -10.0, -75.0),
           'expanderRatio': _clampFinite(m['expanderRatio'], 1.0, 4.0, 1.2),
-          'preGainDb': _clampFinite(m['preGainDb'], -18.0, 18.0, 0.0),
-          'postGainDb': _clampFinite(m['postGainDb'], -18.0, 18.0, 0.0),
+          'preGainDb': _clampFinite(m['preGainDb'] ?? m['preGain'], -18.0, 18.0, 0.0),
+          'postGainDb': _clampFinite(m['postGainDb'] ?? m['postGain'], -18.0, 18.0, 0.0),
         };
       });
       badges.add('3-Band MBC tuned');
@@ -1223,7 +1418,7 @@ AiTuneResult sanitizeAiTuningResponse(
       setBypassed = actionsMap['bypassed'] as bool;
       badges.add(setBypassed ? 'DSP Bypassed' : 'DSP Active');
     }
-    if (actionsMap['resetFlat'] == true) {
+    if (actionResetFlat) {
       resetFlat = true;
       badges.add('Reset Flat');
     }
@@ -1236,14 +1431,17 @@ AiTuneResult sanitizeAiTuningResponse(
     if (actionsMap['autoSwitchByApp'] is bool) setAutoSwitchByApp = actionsMap['autoSwitchByApp'] as bool;
     if (actionsMap['manualOverrideActive'] is bool) setManualOverride = actionsMap['manualOverrideActive'] as bool;
 
-    // Headroom safety shield whenever DSP boost settings change
-    if (hasDspKeys) {
+    // Headroom safety shield whenever gain-affecting DSP settings change
+    final hasGainChange = bandSetUpdated ||
+        settingsInput.keys.any((k) => gainDspKeys.contains(k) && k != 'bands');
+    if (hasGainChange) {
       final estPeak = maxBandGain + (bassEnabled ? math.max(0.0, bassGainDb) : 0.0) + volumeBoostDb;
+      final prevPreamp = _clampFinite(studioContext['preampDb'], -20.0, 6.0, 0.0);
       double safePreamp = _clampFinite(
-        settingsInput['preampDb'] ?? settingsInput['preamp'] ?? studioContext['preampDb'],
+        settingsInput['preampDb'] ?? settingsInput['preamp'] ?? prevPreamp,
         -20.0,
         6.0,
-        0.0,
+        prevPreamp,
       );
       if (estPeak > 3.0) {
         final minCompensation = -math.min(estPeak * 0.72, 16.0);
@@ -1251,18 +1449,25 @@ AiTuneResult sanitizeAiTuningResponse(
           safePreamp = double.parse(minCompensation.toStringAsFixed(1));
         }
       }
-      patch['preamp'] = safePreamp;
-      badges.add('Preamp: ${safePreamp.toStringAsFixed(1)} dB');
+      if (safePreamp != prevPreamp ||
+          settingsInput.containsKey('preampDb') ||
+          settingsInput.containsKey('preamp') ||
+          estPeak > 3.0) {
+        patch['preamp'] = safePreamp;
+        badges.add('Preamp: ${safePreamp.toStringAsFixed(1)} dB');
+      }
 
+      final prevLimThresh = _clampFinite(studioContext['limiterThresholdDb'], -24.0, -0.5, -1.5);
       final limiterThreshold = _clampFinite(
-        settingsInput['limiterThresholdDb'] ?? studioContext['limiterThresholdDb'],
+        settingsInput['limiterThresholdDb'] ?? prevLimThresh,
         -24.0,
         -0.5,
-        -1.5,
+        prevLimThresh,
       );
+      final prevLimOn = studioContext['limiterEnabled'] != false;
       final limiterOn = settingsInput['limiterEnabled'] is bool
           ? (settingsInput['limiterEnabled'] as bool || estPeak > 2.0)
-          : true;
+          : (estPeak > 2.0 ? true : prevLimOn);
       patch['limiterEnabled'] = limiterOn;
       patch['limiterThresholdDb'] = limiterThreshold;
       if (limiterOn) {

@@ -18,6 +18,25 @@ const List<String> kFilterTypes = [
   'notch',
 ];
 
+const Set<String> kGainBearingFilterTypes = {'peaking', 'lowshelf', 'highshelf'};
+
+/// Normalizes any AI/preset/import filter identifier variant into the canonical
+/// Android DSP filter ID, defaulting safely to 'peaking' for unknown/unsupported types.
+String normalizeFilterType(dynamic raw) {
+  if (raw == null) return 'peaking';
+  final compact = raw.toString().trim().toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  return switch (compact) {
+    'peaking' || 'peak' || 'pk' || 'bell' || 'parametric' || 'eq' => 'peaking',
+    'lowshelf' || 'lshelf' || 'ls' || 'lsc' || 'bassshelf' => 'lowshelf',
+    'highshelf' || 'hshelf' || 'hs' || 'hsc' || 'trebleshelf' => 'highshelf',
+    'highpass' || 'hp' || 'hpf' || 'lowcut' => 'highpass',
+    'lowpass' || 'lp' || 'lpf' || 'highcut' => 'lowpass',
+    'bandpass' || 'bp' || 'bpf' => 'bandpass',
+    'notch' || 'bandstop' || 'bs' || 'bsf' || 'br' => 'notch',
+    _ => 'peaking',
+  };
+}
+
 const Map<String, String> kRouteCategoryLabels = {
   'speaker': 'Phone Speaker',
   'wired': 'Wired Headset',
@@ -97,13 +116,14 @@ class ParametricFilter {
       };
 
   factory ParametricFilter.fromJson(Map<String, dynamic> json, int index) {
-    final type = json['type']?.toString() ?? 'peaking';
+    final type = normalizeFilterType(json['type']);
+    final rawGain = safeFiniteDouble(json['gain'], -24.0, 24.0, 0.0);
     return ParametricFilter(
       id: json['id']?.toString() ?? 'b-$index',
       freq: safeFiniteDouble(json['freq'], 20.0, 20000.0, 1000.0),
-      gain: safeFiniteDouble(json['gain'], -24.0, 24.0, 0.0),
+      gain: kGainBearingFilterTypes.contains(type) ? rawGain : 0.0,
       q: safeFiniteDouble(json['Q'] ?? json['q'], 0.1, 18.0, 1.0),
-      type: kFilterTypes.contains(type) ? type : 'peaking',
+      type: type,
       enabled: json['enabled'] != false,
     );
   }
@@ -279,6 +299,10 @@ class DspController extends ChangeNotifier {
   String? lastError;
   String? persistenceWarning;
   List<SessionTelemetry> activeSessions = [];
+
+  bool get hasAnyNativeEffect => hasDynamicsProcessing || hasEqualizer;
+  bool get engineInitFailed =>
+      !hasAnyNativeEffect || (lastError != null && activeSessions.isEmpty);
 
   // Output route, Volume telemetry, App & device-aware profiles
   String routeCategory = 'speaker';
@@ -708,7 +732,11 @@ class DspController extends ChangeNotifier {
         await _channel.invokeMethod('startService');
       }
       await refreshStatus();
-    } catch (_) {}
+    } catch (e) {
+      serviceRunning = false;
+      lastError = 'Native service start/stop failed: $e';
+      notifyListeners();
+    }
   }
 
   Future<void> toggleBypass() async {
@@ -1016,8 +1044,13 @@ class DspController extends ChangeNotifier {
 
   // ─── Dual-Stage PostEQ Correction Layer ────────────────────────────────────
 
-  Future<void> applyToCorrectionLayer(String name, Map<String, dynamic> config) async {
-    _recordUndoImmediate();
+  Future<void> applyToCorrectionLayer(
+    String name,
+    Map<String, dynamic> config, {
+    bool recordUndo = true,
+    bool pushNow = true,
+  }) async {
+    if (recordUndo) _recordUndoImmediate();
     final List<ParametricFilter> parsed = [];
     if (config['bands'] is List) {
       final raw = config['bands'] as List;
@@ -1032,21 +1065,27 @@ class DspController extends ChangeNotifier {
     postEqBands = parsed;
     postEqName = name;
     postEqEnabled = true;
-    await _syncAndPersist(immediatePush: true);
+    if (pushNow) {
+      await _syncAndPersist(immediatePush: true, recordUndo: false);
+    }
   }
 
-  void setPostEqEnabled(bool enabled) {
-    _recordUndoImmediate();
+  void setPostEqEnabled(bool enabled, {bool recordUndo = true, bool pushNow = true}) {
+    if (recordUndo) _recordUndoImmediate();
     postEqEnabled = enabled;
-    _syncAndPersist(immediatePush: true);
+    if (pushNow) {
+      _syncAndPersist(immediatePush: true, recordUndo: false);
+    }
   }
 
-  void clearPostEqLayer() {
-    _recordUndoImmediate();
+  void clearPostEqLayer({bool recordUndo = true, bool pushNow = true}) {
+    if (recordUndo) _recordUndoImmediate();
     postEqEnabled = false;
     postEqName = 'None';
     postEqBands = [];
-    _syncAndPersist(immediatePush: true);
+    if (pushNow) {
+      _syncAndPersist(immediatePush: true, recordUndo: false);
+    }
   }
 
   double evaluatePostEqDb(double freqHz) {
@@ -1310,13 +1349,18 @@ class DspController extends ChangeNotifier {
     if (freq != null) b.freq = safeFiniteDouble(freq, 20.0, 20000.0, b.freq);
     if (gain != null) b.gain = safeFiniteDouble(gain, -24.0, 24.0, b.gain);
     if (q != null) b.q = safeFiniteDouble(q, 0.1, 18.0, b.q);
-    if (type != null && kFilterTypes.contains(type)) b.type = type;
+    if (type != null) {
+      b.type = normalizeFilterType(type);
+      if (!kGainBearingFilterTypes.contains(b.type)) {
+        b.gain = 0.0;
+      }
+    }
     if (enabled != null) b.enabled = enabled;
     _syncAndPersist();
   }
 
-  void resetActiveConsoleFlat() {
-    _recordUndoImmediate();
+  void resetActiveConsoleFlat({bool recordUndo = true, bool pushNow = true}) {
+    if (recordUndo) _recordUndoImmediate();
     switch (consoleMode) {
       case EqConsoleMode.band7:
         parametricBands = _buildBank(freqs7, 1.25, editingChannel == 'R' ? 'c7r' : 'c7');
@@ -1336,7 +1380,9 @@ class DspController extends ChangeNotifier {
     }
     soloBandId = null;
     selectedBandId = parametricBands.firstOrNull?.id;
-    _syncAndPersist(immediatePush: true);
+    if (pushNow) {
+      _syncAndPersist(immediatePush: true, recordUndo: false);
+    }
   }
 
   bool get hasNonNeutralSettings {
@@ -2380,53 +2426,94 @@ class DspController extends ChangeNotifier {
 
       final appliedBadges = <String>[...result.changeBadges];
       if (result.applySettings) {
-        _recordUndoImmediate();
-        if (result.resetFlat) {
-          resetActiveConsoleFlat();
-        }
-        if (result.sanitizedConfigPatch.isNotEmpty) {
-          await applyConfigMap(
-            result.sanitizedConfigPatch,
-            preserveRoutingPrefs: true,
-            presetName: result.presetName,
-            skipNativePush: true,
-          );
-        }
-        if (result.setThemeModeKey != null) {
-          themeMode = StudioThemeModeMeta.fromKey(result.setThemeModeKey);
-        }
-        if (result.setAutoSwitchByRoute != null) {
-          autoSwitchByRoute = result.setAutoSwitchByRoute!;
-        }
-        if (result.setAutoSwitchByApp != null) {
-          autoSwitchByApp = result.setAutoSwitchByApp!;
-        }
-        if (result.setManualOverride != null) {
-          manualOverrideActive = result.setManualOverride!;
-        }
-        if (result.setBypassed != null) {
-          bypassed = result.setBypassed!;
-        }
-        if (result.autoEqQuery != null) {
-          final q = result.autoEqQuery!.toLowerCase();
-          if (q == 'clear' || q == 'off' || q == 'none') {
-            clearPostEqLayer();
-            appliedBadges.add('PostEQ Stack: Cleared');
-          } else {
-            final matches = searchAutoEqCatalog(result.autoEqQuery!);
-            if (matches.isNotEmpty) {
-              await applyToCorrectionLayer(matches.first.displayName, matches.first.toDspConfig());
-              appliedBadges.add('AutoEQ: ${matches.first.displayName}');
+        final rollbackSnap = exportCoreDspSnapshot();
+        final rollbackTheme = themeMode;
+        final rollbackRouteAuto = autoSwitchByRoute;
+        final rollbackAppAuto = autoSwitchByApp;
+        final rollbackManual = manualOverrideActive;
+        final rollbackBypassed = bypassed;
+        final rollbackPresetName = activePresetName;
+        final rollbackProfileSource = activeProfileSource;
+
+        try {
+          if (result.resetFlat) {
+            resetActiveConsoleFlat(recordUndo: false, pushNow: false);
+          }
+          if (result.sanitizedConfigPatch.isNotEmpty) {
+            await applyConfigMap(
+              result.sanitizedConfigPatch,
+              preserveRoutingPrefs: true,
+              presetName: result.presetName,
+              skipNativePush: true,
+            );
+          }
+          if (result.setThemeModeKey != null) {
+            themeMode = StudioThemeModeMeta.fromKey(result.setThemeModeKey);
+          }
+          if (result.setAutoSwitchByRoute != null) {
+            autoSwitchByRoute = result.setAutoSwitchByRoute!;
+          }
+          if (result.setAutoSwitchByApp != null) {
+            autoSwitchByApp = result.setAutoSwitchByApp!;
+          }
+          if (result.setManualOverride != null) {
+            manualOverrideActive = result.setManualOverride!;
+          }
+          if (result.setBypassed != null) {
+            bypassed = result.setBypassed!;
+          }
+          if (result.autoEqQuery != null) {
+            final q = result.autoEqQuery!.toLowerCase();
+            if (q == 'clear' || q == 'off' || q == 'none') {
+              clearPostEqLayer(recordUndo: false, pushNow: false);
+              appliedBadges.add('PostEQ Stack: Cleared');
+            } else {
+              final matches = searchAutoEqCatalog(result.autoEqQuery!);
+              if (matches.isNotEmpty) {
+                await applyToCorrectionLayer(
+                  matches.first.displayName,
+                  matches.first.toDspConfig(),
+                  recordUndo: false,
+                  pushNow: false,
+                );
+                appliedBadges.add('AutoEQ: ${matches.first.displayName}');
+              }
             }
           }
+          if (result.savePresetTitle != null && result.savePresetTitle!.isNotEmpty) {
+            await saveCurrentAsPreset(result.savePresetTitle!);
+            appliedBadges.add('Saved Preset: ${result.savePresetTitle}');
+          }
+
+          // Record ONE clean Undo checkpoint only after the full AI turn validates & applies cleanly
+          _undoRestoring = true;
+          _undoStack.add(rollbackSnap);
+          if (_undoStack.length > 25) _undoStack.removeAt(0);
+          _redoStack.clear();
+          _lastUndoAt = DateTime.now();
+          _lastUndoCheckpoint = exportCoreDspSnapshot();
+          _undoRestoring = false;
+
+          unawaited(_pushConfigNow());
+          unawaited(_saveActiveState());
+        } catch (e) {
+          _undoRestoring = false;
+          themeMode = rollbackTheme;
+          autoSwitchByRoute = rollbackRouteAuto;
+          autoSwitchByApp = rollbackAppAuto;
+          manualOverrideActive = rollbackManual;
+          bypassed = rollbackBypassed;
+          activePresetName = rollbackPresetName;
+          activeProfileSource = rollbackProfileSource;
+          await applyConfigMap(
+            rollbackSnap,
+            preserveRoutingPrefs: true,
+            keepActiveSourceLabel: true,
+            skipNativePush: true,
+          );
+          unawaited(_pushConfigNow());
+          rethrow;
         }
-        if (result.savePresetTitle != null && result.savePresetTitle!.isNotEmpty) {
-          await saveCurrentAsPreset(result.savePresetTitle!);
-          appliedBadges.add('Saved Preset: ${result.savePresetTitle}');
-        }
-        _lastUndoCheckpoint = exportCoreDspSnapshot();
-        unawaited(_pushConfigNow());
-        unawaited(_saveActiveState());
       }
 
       final assistantTime = DateTime.now();

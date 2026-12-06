@@ -55,7 +55,71 @@ const FILTER_TYPES = [
     'allpass',
 ];
 
+const GAIN_BEARING_FILTER_TYPES = new Set(['peaking', 'lowshelf', 'highshelf']);
+
+/**
+ * Normalizes AI/preset/import filter type names and aliases into canonical Web Audio BiquadFilterType values.
+ * Rejects unsupported identifiers safely to 'peaking'.
+ */
+function normalizeWebFilterType(raw) {
+    if (raw === null || raw === undefined || typeof raw === 'boolean' || typeof raw === 'number' || typeof raw === 'object') {
+        return 'peaking';
+    }
+    const compact = String(raw).trim().toLowerCase().replace(/[^a-z]/g, '');
+    switch (compact) {
+        case 'peaking':
+        case 'peak':
+        case 'pk':
+        case 'bell':
+        case 'parametric':
+        case 'eq':
+            return 'peaking';
+        case 'lowshelf':
+        case 'lshelf':
+        case 'ls':
+        case 'lsc':
+        case 'bassshelf':
+            return 'lowshelf';
+        case 'highshelf':
+        case 'hshelf':
+        case 'hs':
+        case 'hsc':
+        case 'trebleshelf':
+            return 'highshelf';
+        case 'highpass':
+        case 'hp':
+        case 'hpf':
+        case 'lowcut':
+            return 'highpass';
+        case 'lowpass':
+        case 'lp':
+        case 'lpf':
+        case 'highcut':
+            return 'lowpass';
+        case 'bandpass':
+        case 'bp':
+        case 'bpf':
+            return 'bandpass';
+        case 'notch':
+        case 'bandstop':
+        case 'bs':
+        case 'bsf':
+        case 'br':
+            return 'notch';
+        case 'allpass':
+        case 'ap':
+        case 'apf':
+            return 'allpass';
+        default:
+            return 'peaking';
+    }
+}
+
 function clampNumber(value, min, max, fallback = 0) {
+    if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object') {
+        return fallback;
+    }
+    if (typeof value === 'string' && value.trim() === '') return fallback;
     const num = Number(value);
     if (!Number.isFinite(num)) return fallback;
     return Math.min(max, Math.max(min, num));
@@ -622,10 +686,11 @@ class AudioEngine {
 
     createFilterForBand(bandData) {
         const filter = this.context.createBiquadFilter();
-        filter.type = FILTER_TYPES.includes(bandData.type) ? bandData.type : 'peaking';
+        const type = normalizeWebFilterType(bandData.type);
+        filter.type = type;
         filter.frequency.value = clampNumber(bandData.freq, MIN_FREQ, MAX_FREQ, 1000);
         filter.Q.value = clampNumber(bandData.Q, MIN_Q, MAX_Q, DEFAULT_Q);
-        filter.gain.value = clampNumber(bandData.gain, MIN_GAIN, MAX_GAIN, 0);
+        filter.gain.value = GAIN_BEARING_FILTER_TYPES.has(type) ? clampNumber(bandData.gain, MIN_GAIN, MAX_GAIN, 0) : 0;
         return filter;
     }
 
@@ -637,15 +702,18 @@ class AudioEngine {
             }
         });
 
-        const safeList = (Array.isArray(bandConfigs) ? bandConfigs : createDefaultBands()).slice(0, MAX_BANDS);
+        const safeList = (Array.isArray(bandConfigs) ? bandConfigs : createDefaultBands())
+            .filter((b) => b && typeof b === 'object' && !Array.isArray(b))
+            .slice(0, MAX_BANDS);
         this.bands = safeList.map((b, idx) => {
             const rawId = typeof b.id === 'string' ? b.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) : '';
+            const type = normalizeWebFilterType(b.type);
             const normalized = {
                 id: rawId || `band-${++this.bandCounter}-${idx}`,
                 freq: clampNumber(b.freq, MIN_FREQ, MAX_FREQ, 1000),
-                gain: clampNumber(b.gain, MIN_GAIN, MAX_GAIN, 0),
-                Q: clampNumber(b.Q, MIN_Q, MAX_Q, DEFAULT_Q),
-                type: FILTER_TYPES.includes(b.type) ? b.type : 'peaking',
+                gain: GAIN_BEARING_FILTER_TYPES.has(type) ? clampNumber(b.gain, MIN_GAIN, MAX_GAIN, 0) : 0,
+                Q: clampNumber(b.Q ?? b.q, MIN_Q, MAX_Q, DEFAULT_Q),
+                type,
                 enabled: b.enabled !== false,
                 solo: Boolean(b.solo),
                 filterNode: null,
@@ -666,13 +734,15 @@ class AudioEngine {
         if (this.bands.length >= MAX_BANDS) {
             return null;
         }
+        const safeOpts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+        const type = normalizeWebFilterType(safeOpts.type);
         const band = {
             id: `band-${++this.bandCounter}`,
-            freq: clampNumber(options.freq, MIN_FREQ, MAX_FREQ, 1000),
-            gain: clampNumber(options.gain, MIN_GAIN, MAX_GAIN, 0),
-            Q: clampNumber(options.Q, MIN_Q, MAX_Q, 1.4),
-            type: FILTER_TYPES.includes(options.type) ? options.type : 'peaking',
-            enabled: options.enabled !== false,
+            freq: clampNumber(safeOpts.freq, MIN_FREQ, MAX_FREQ, 1000),
+            gain: GAIN_BEARING_FILTER_TYPES.has(type) ? clampNumber(safeOpts.gain, MIN_GAIN, MAX_GAIN, 0) : 0,
+            Q: clampNumber(safeOpts.Q ?? safeOpts.q, MIN_Q, MAX_Q, 1.4),
+            type,
+            enabled: safeOpts.enabled !== false,
             solo: false,
             filterNode: null,
         };
@@ -717,12 +787,16 @@ class AudioEngine {
             band.gain = clampNumber(updates.gain, MIN_GAIN, MAX_GAIN, band.gain);
             if (band.filterNode) this.setSmoothParam(band.filterNode.gain, band.gain);
         }
-        if ('Q' in updates) {
-            band.Q = clampNumber(updates.Q, MIN_Q, MAX_Q, band.Q);
+        if ('Q' in updates || 'q' in updates) {
+            band.Q = clampNumber(updates.Q ?? updates.q, MIN_Q, MAX_Q, band.Q);
             if (band.filterNode) this.setSmoothParam(band.filterNode.Q, band.Q);
         }
-        if ('type' in updates && FILTER_TYPES.includes(updates.type)) {
-            band.type = updates.type;
+        if ('type' in updates && updates.type !== undefined) {
+            band.type = normalizeWebFilterType(updates.type);
+            if (!GAIN_BEARING_FILTER_TYPES.has(band.type)) {
+                band.gain = 0;
+                if (band.filterNode) this.setSmoothParam(band.filterNode.gain, 0);
+            }
             if (band.filterNode) band.filterNode.type = band.type;
         }
         if ('enabled' in updates) {
@@ -789,14 +863,17 @@ class AudioEngine {
                 try { b.filterNode.disconnect(); } catch { }
             }
         });
-        const list = Array.isArray(bandConfigs) ? bandConfigs.slice(0, MAX_BANDS) : [];
+        const list = (Array.isArray(bandConfigs) ? bandConfigs : [])
+            .filter((b) => b && typeof b === 'object' && !Array.isArray(b))
+            .slice(0, MAX_BANDS);
         this.postEqBands = list.map((b, idx) => {
+            const type = normalizeWebFilterType(b.type);
             const norm = {
                 id: b.id || `posteq-${idx + 1}`,
                 freq: clampNumber(b.freq, MIN_FREQ, MAX_FREQ, 1000),
-                gain: clampNumber(b.gain, MIN_GAIN, MAX_GAIN, 0),
-                Q: clampNumber(b.Q, MIN_Q, MAX_Q, DEFAULT_Q),
-                type: FILTER_TYPES.includes(b.type) ? b.type : 'peaking',
+                gain: GAIN_BEARING_FILTER_TYPES.has(type) ? clampNumber(b.gain, MIN_GAIN, MAX_GAIN, 0) : 0,
+                Q: clampNumber(b.Q ?? b.q, MIN_Q, MAX_Q, DEFAULT_Q),
+                type,
                 enabled: b.enabled !== false,
                 filterNode: null,
             };
@@ -827,26 +904,28 @@ class AudioEngine {
         active[active.length - 1].filterNode.connect(this.postEqOutputNode);
     }
 
-    applyToCorrectionLayer(name, presetConfig) {
+    applyToCorrectionLayer(name, presetConfig, options = { recordUndo: true }) {
         if (!presetConfig || !Array.isArray(presetConfig.bands)) return;
-        this.recordUndoImmediate();
+        if (options.recordUndo !== false) this.recordUndoImmediate();
         this.config.postEqEnabled = true;
         this.config.postEqName = String(name || 'Headphone Correction').slice(0, 48);
         this.setPostEqBands(presetConfig.bands);
-        if (typeof presetConfig.preamp === 'number') {
-            this.setPreamp(clampNumber(presetConfig.preamp, MIN_PREAMP, MAX_PREAMP, this.config.preamp));
+        if (typeof presetConfig.preamp === 'number' && Number.isFinite(presetConfig.preamp)) {
+            const targetPreamp = clampNumber(presetConfig.preamp, MIN_PREAMP, MAX_PREAMP, this.config.preamp);
+            // Preserve deeper negative headroom attenuation when stacking PostEQ atop an active EQ boost
+            this.setPreamp(Math.min(this.config.preamp, targetPreamp));
         }
     }
 
-    setPostEqEnabled(enabled) {
-        this.recordUndoImmediate();
+    setPostEqEnabled(enabled, options = { recordUndo: true }) {
+        if (options.recordUndo !== false) this.recordUndoImmediate();
         this.config.postEqEnabled = Boolean(enabled);
         if (this.isInitialized) this.rebuildPostEQConnections();
         return this.config.postEqEnabled;
     }
 
-    clearPostEqLayer() {
-        this.recordUndoImmediate();
+    clearPostEqLayer(options = { recordUndo: true }) {
+        if (options.recordUndo !== false) this.recordUndoImmediate();
         this.config.postEqEnabled = false;
         this.config.postEqName = '';
         this.setPostEqBands([]);
@@ -904,11 +983,11 @@ class AudioEngine {
     computeMaxCurveBoostDb() {
         let maxDb = 0;
         for (const b of this.bands) {
-            if (b.enabled && b.gain > maxDb) maxDb = b.gain;
+            if (b.enabled && GAIN_BEARING_FILTER_TYPES.has(b.type) && b.gain > maxDb) maxDb = b.gain;
         }
         if (this.config.postEqEnabled) {
             for (const b of this.postEqBands) {
-                if (b.enabled && b.gain > maxDb) maxDb = b.gain;
+                if (b.enabled && GAIN_BEARING_FILTER_TYPES.has(b.type) && b.gain > maxDb) maxDb = b.gain;
             }
         }
         maxDb += Math.max(0, this.config.enhancer.bassBoost || 0);
@@ -933,28 +1012,35 @@ class AudioEngine {
     // ─── Per-Band 3-Band Multiband Compressor ──────────────────────────────────
 
     updateMbc(updates, immediate = false) {
+        if (!updates || typeof updates !== 'object' || Array.isArray(updates)) return this.config.mbc;
         const m = this.config.mbc;
         if ('enabled' in updates) m.enabled = Boolean(updates.enabled);
         if (Array.isArray(updates.bands) && updates.bands.length >= 3) {
-            const b1Cut = clampNumber(updates.bands[1].cutoffHz, 300, 12000, m.bands[1].cutoffHz);
-            const b0Cut = clampNumber(updates.bands[0].cutoffHz, 60, b1Cut - 150, m.bands[0].cutoffHz);
+            const b1Raw = updates.bands[1] && typeof updates.bands[1] === 'object' ? updates.bands[1] : {};
+            const b0Raw = updates.bands[0] && typeof updates.bands[0] === 'object' ? updates.bands[0] : {};
+            const b1Cut = clampNumber(b1Raw.cutoffHz, 300, 12000, m.bands[1].cutoffHz);
+            const b0Cut = clampNumber(b0Raw.cutoffHz, 60, b1Cut - 150, m.bands[0].cutoffHz);
             const cuts = [b0Cut, b1Cut, 20000];
-            m.bands = [0, 1, 2].map((i) => ({
-                enabled: updates.bands[i].enabled !== false,
-                cutoffHz: cuts[i],
-                threshold: clampNumber(updates.bands[i].threshold ?? updates.bands[i].thresholdDb, -60, 0, m.bands[i].threshold),
-                ratio: clampNumber(updates.bands[i].ratio, 1, 20, m.bands[i].ratio),
-                knee: clampNumber(updates.bands[i].knee ?? updates.bands[i].kneeDb, 0, 40, m.bands[i].knee),
-                attack: clampNumber(
-                    updates.bands[i].attack !== undefined ? updates.bands[i].attack : (updates.bands[i].attackMs || 12) / 1000,
-                    0.001, 0.5, m.bands[i].attack,
-                ),
-                release: clampNumber(
-                    updates.bands[i].release !== undefined ? updates.bands[i].release : (updates.bands[i].releaseMs || 200) / 1000,
-                    0.02, 1.0, m.bands[i].release,
-                ),
-                postGain: clampNumber(updates.bands[i].postGain ?? updates.bands[i].postGainDb, -18, 18, m.bands[i].postGain),
-            }));
+            m.bands = [0, 1, 2].map((i) => {
+                const rawItem = updates.bands[i];
+                const u = rawItem && typeof rawItem === 'object' && !Array.isArray(rawItem) ? rawItem : {};
+                return {
+                    enabled: u.enabled !== false,
+                    cutoffHz: cuts[i],
+                    threshold: clampNumber(u.threshold ?? u.thresholdDb, -60, 0, m.bands[i].threshold),
+                    ratio: clampNumber(u.ratio, 1, 20, m.bands[i].ratio),
+                    knee: clampNumber(u.knee ?? u.kneeDb, 0, 40, m.bands[i].knee),
+                    attack: clampNumber(
+                        u.attack !== undefined ? u.attack : (typeof u.attackMs === 'number' ? u.attackMs / 1000 : m.bands[i].attack),
+                        0.001, 0.5, m.bands[i].attack,
+                    ),
+                    release: clampNumber(
+                        u.release !== undefined ? u.release : (typeof u.releaseMs === 'number' ? u.releaseMs / 1000 : m.bands[i].release),
+                        0.02, 1.0, m.bands[i].release,
+                    ),
+                    postGain: clampNumber(u.postGain ?? u.postGainDb, -18, 18, m.bands[i].postGain),
+                };
+            });
         }
         this.syncMbcToAudioNodes(immediate);
         return m;
@@ -1084,17 +1170,25 @@ class AudioEngine {
     }
 
     resetEQ() {
+        this.consoleMode = 'band10';
+        this.config.consoleMode = 'band10';
         this.setBandsFromArray(createDefaultBands());
     }
 
     resetAllDSP() {
         const defaults = createDefaultDSPConfig();
+        this.consoleMode = defaults.consoleMode;
+        this.config.consoleMode = defaults.consoleMode;
         this.config.preamp = defaults.preamp;
         this.config.outputGain = defaults.outputGain;
         this.config.limiterEnabled = defaults.limiterEnabled;
         this.config.bypassed = false;
+        this.config.postEqEnabled = false;
+        this.config.postEqName = '';
+        this.setPostEqBands([]);
         this.setBandsFromArray(defaults.bands);
         this.updateCompressor(defaults.compressor);
+        this.updateMbc(defaults.mbc);
         this.updateStereo(defaults.stereo);
         this.updateEnhancer(defaults.enhancer);
         this.syncAllDSPParameters();
@@ -1774,6 +1868,8 @@ window.DEFAULT_FREQUENCIES = DEFAULT_FREQUENCIES;
 window.CONSOLE_FREQS = CONSOLE_FREQS;
 window.CALIBRATION_FREQS_HZ = CALIBRATION_FREQS_HZ;
 window.FILTER_TYPES = FILTER_TYPES;
+window.GAIN_BEARING_FILTER_TYPES = GAIN_BEARING_FILTER_TYPES;
+window.normalizeWebFilterType = normalizeWebFilterType;
 window.MAX_GAIN = MAX_GAIN;
 window.MIN_GAIN = MIN_GAIN;
 window.MIN_PREAMP = MIN_PREAMP;
