@@ -1,0 +1,39 @@
+SoundForge EQ (Mobile Studio & 32-Bit Web DSP Studio)
+Proprietary Source-Visible Software License
+
+Copyright (c) 2026 Tausifonly001. All Rights Reserved.
+
+NOTICE OF COPYRIGHT AND RESTRICTIONS
+
+1. OWNERSHIP
+   This software, including but not limited to all mobile Android/Flutter source code
+   ("mobile-app/"), native Kotlin DSP services, web frontend HTML/CSS/PHP/JavaScript
+   engines ("frontend/"), custom AutoEQ catalog data, AI prompt schemas, UI designs,
+   documentation, and visual assets (collectively, the "Software"), is the original
+   intellectual property of Tausifonly001 (the "Author").
+
+2. PERMITTED VIEWING (PUBLIC REPOSITORY INSPECTION)
+   Permission is granted to view and read the Software source code in its public
+   repository strictly for personal study, security inspection, and portfolio evaluation.
+
+3. ALL RIGHTS RESERVED — PROHIBITED ACTIONS
+   Except as explicitly permitted by applicable law or by prior written agreement
+   signed by the Author, you may NOT:
+   (a) Copy, clone, fork-to-republish, mirror, or redistribute the Software or any
+       substantial portion of it in source or compiled/minified form;
+   (b) Modify, adapt, translate, or create derivative works based on the Software
+       for public release or distribution;
+   (c) Rebrand, claim authorship of, sell, rent, lease, sublicense, or commercially
+       exploit the Software;
+   (d) Package or submit any version of the Software to Google Play Store, Apple App Store,
+       third-party APK mirrors, or commercial web hosting services.
+
+4. THIRD-PARTY API & DISCLAIMER OF WARRANTY
+   The BYOK ("Bring Your Own Key") AI Sound Tuner connects directly from user devices
+   to third-party OpenAI-compatible AI providers chosen and billed under the user's own
+   account and credentials.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING BUT NOT LIMITED TO MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+   IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR HEARING/HARDWARE
+   ISSUES ARISING FROM IMPROPER GAIN OR VOLUME CONFIGURATION.

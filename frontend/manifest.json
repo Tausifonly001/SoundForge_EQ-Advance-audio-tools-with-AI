@@ -1,0 +1,19 @@
+{
+  "name": "SoundForge EQ — Studio DSP & AI by Tausifonly001",
+  "short_name": "SoundForge EQ",
+  "description": "32-bit Web Audio 31-band parametric EQ, Dual-Stage PostEQ, 3-band multiband compressor, and BYOK AI sound tuner. Copyright © 2026 Tausifonly001.",
+  "start_url": "./index.php",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "assets/img/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,481 @@
+// SoundForge EQ — Copyright (c) 2026 Tausifonly001 — All Rights Reserved.
+class AutoEqEntry {
+  final String brand;
+  final String model;
+  final String category; // IEM | TWS | Over-Ear
+  final String target;
+  final double preampDb;
+  final List<Map<String, dynamic>> bands;
+
+  const AutoEqEntry({
+    required this.brand,
+    required this.model,
+    required this.category,
+    required this.target,
+    required this.preampDb,
+    required this.bands,
+  });
+
+  String get displayName => '$brand $model';
+
+  Map<String, dynamic> toDspConfig() => {
+        'consoleMode': 'custom',
+        'preamp': preampDb,
+        'volumeBoostDb': 0.0,
+        'bassEnabled': true,
+        'bassGainDb': 0.0,
+        'limiterEnabled': true,
+        'bands': bands
+            .asMap()
+            .entries
+            .map((e) => {
+                  'id': 'aeq-${e.key + 1}',
+                  'freq': e.value['f'],
+                  'gain': e.value['g'],
+                  'Q': e.value['q'],
+                  'type': e.value['t'] ?? 'peaking',
+                  'enabled': true,
+                })
+            .toList(),
+      };
+}
+
+List<AutoEqEntry> searchAutoEqCatalog(String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return kOfflineAutoEqCatalog;
+  final tokens = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+  return kOfflineAutoEqCatalog.where((entry) {
+    final hay = '${entry.brand} ${entry.model} ${entry.category} ${entry.target}'.toLowerCase();
+    return tokens.every(hay.contains);
+  }).toList();
+}
+
+const List<AutoEqEntry> kOfflineAutoEqCatalog = [
+  AutoEqEntry(
+    brand: 'Sony',
+    model: 'WH-1000XM5',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -5.8,
+    bands: [
+      {'f': 32, 'g': -3.2, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 110, 'g': -4.1, 'q': 1.1},
+      {'f': 240, 'g': -2.0, 'q': 1.3},
+      {'f': 1250, 'g': 2.2, 'q': 1.6},
+      {'f': 3100, 'g': 4.8, 'q': 1.5},
+      {'f': 5800, 'g': 2.4, 'q': 2.2},
+      {'f': 9500, 'g': -1.8, 'q': 2.5},
+      {'f': 13000, 'g': 3.0, 'q': 0.8, 't': 'highshelf'},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Sony',
+    model: 'WH-1000XM4',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -6.4,
+    bands: [
+      {'f': 40, 'g': -4.5, 'q': 0.8},
+      {'f': 125, 'g': -5.2, 'q': 1.0},
+      {'f': 450, 'g': 1.8, 'q': 1.5},
+      {'f': 2900, 'g': 5.6, 'q': 1.4},
+      {'f': 6500, 'g': 1.5, 'q': 2.4},
+      {'f': 10200, 'g': -3.0, 'q': 2.8},
+      {'f': 14000, 'g': 2.5, 'q': 0.8, 't': 'highshelf'},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Sony',
+    model: 'WF-1000XM5',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -5.2,
+    bands: [
+      {'f': 35, 'g': 1.8, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 160, 'g': -2.4, 'q': 1.2},
+      {'f': 1400, 'g': 2.6, 'q': 1.4},
+      {'f': 3000, 'g': 4.2, 'q': 1.8},
+      {'f': 6200, 'g': 2.8, 'q': 2.1},
+      {'f': 11000, 'g': 1.5, 'q': 1.4},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Samsung',
+    model: 'Galaxy Buds2 Pro',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -3.5,
+    bands: [
+      {'f': 45, 'g': 1.2, 'q': 0.8},
+      {'f': 220, 'g': -1.4, 'q': 1.3},
+      {'f': 3200, 'g': -1.8, 'q': 2.2},
+      {'f': 6400, 'g': -3.2, 'q': 3.4},
+      {'f': 8600, 'g': 2.6, 'q': 2.4},
+      {'f': 12500, 'g': 2.0, 'q': 0.8, 't': 'highshelf'},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Samsung',
+    model: 'Galaxy Buds FE',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -4.2,
+    bands: [
+      {'f': 55, 'g': 1.5, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 180, 'g': -2.2, 'q': 1.2},
+      {'f': 2600, 'g': 2.4, 'q': 1.6},
+      {'f': 5400, 'g': 3.1, 'q': 2.0},
+      {'f': 8200, 'g': -2.6, 'q': 3.1},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Apple',
+    model: 'AirPods Pro 2 (USB-C)',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -4.4,
+    bands: [
+      {'f': 40, 'g': 2.0, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 190, 'g': -1.8, 'q': 1.3},
+      {'f': 1800, 'g': 2.1, 'q': 1.4},
+      {'f': 3400, 'g': 3.6, 'q': 1.9},
+      {'f': 7400, 'g': -2.4, 'q': 2.8},
+      {'f': 12000, 'g': 2.5, 'q': 0.9, 't': 'highshelf'},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Apple',
+    model: 'AirPods Max',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -5.5,
+    bands: [
+      {'f': 45, 'g': 1.4, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 250, 'g': -1.2, 'q': 1.3},
+      {'f': 3000, 'g': 5.0, 'q': 1.4},
+      {'f': 6000, 'g': 3.2, 'q': 2.0},
+      {'f': 9500, 'g': -3.6, 'q': 2.6},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'OnePlus',
+    model: 'Buds Pro 2',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -5.4,
+    bands: [
+      {'f': 45, 'g': -3.6, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 150, 'g': -3.0, 'q': 1.1},
+      {'f': 1900, 'g': 2.5, 'q': 1.5},
+      {'f': 3500, 'g': 4.4, 'q': 1.8},
+      {'f': 7800, 'g': -3.4, 'q': 3.0},
+      {'f': 12000, 'g': 2.0, 'q': 0.9},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'OnePlus',
+    model: 'Buds 3',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -4.8,
+    bands: [
+      {'f': 50, 'g': -2.8, 'q': 0.8},
+      {'f': 170, 'g': -2.5, 'q': 1.2},
+      {'f': 2400, 'g': 3.4, 'q': 1.5},
+      {'f': 5500, 'g': 2.6, 'q': 2.0},
+      {'f': 8400, 'g': -3.2, 'q': 3.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Nothing',
+    model: 'Ear (2024)',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -4.5,
+    bands: [
+      {'f': 45, 'g': -2.2, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 180, 'g': -2.0, 'q': 1.2},
+      {'f': 2900, 'g': 3.6, 'q': 1.6},
+      {'f': 6200, 'g': -2.8, 'q': 2.9},
+      {'f': 11500, 'g': 2.8, 'q': 1.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Realme',
+    model: 'Buds Air 5 Pro',
+    category: 'TWS',
+    target: 'Harman In-Ear 2019',
+    preampDb: -5.0,
+    bands: [
+      {'f': 50, 'g': -3.0, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 160, 'g': -2.8, 'q': 1.1},
+      {'f': 2600, 'g': 4.1, 'q': 1.5},
+      {'f': 5200, 'g': 2.2, 'q': 2.1},
+      {'f': 8200, 'g': -3.8, 'q': 3.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Bose',
+    model: 'QuietComfort Ultra',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -5.0,
+    bands: [
+      {'f': 38, 'g': -2.6, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 160, 'g': -2.4, 'q': 1.1},
+      {'f': 1700, 'g': 2.0, 'q': 1.4},
+      {'f': 3300, 'g': 4.2, 'q': 1.6},
+      {'f': 7400, 'g': -2.5, 'q': 2.6},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Sennheiser',
+    model: 'HD 600',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -6.2,
+    bands: [
+      {'f': 38, 'g': 5.8, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 110, 'g': 3.0, 'q': 0.9},
+      {'f': 240, 'g': -1.4, 'q': 1.3},
+      {'f': 3400, 'g': -2.2, 'q': 2.0},
+      {'f': 5400, 'g': 2.4, 'q': 2.4},
+      {'f': 10500, 'g': 2.6, 'q': 0.8, 't': 'highshelf'},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Sennheiser',
+    model: 'HD 650 / HD 6XX',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -6.5,
+    bands: [
+      {'f': 38, 'g': 6.0, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 120, 'g': 2.4, 'q': 0.9},
+      {'f': 260, 'g': -2.2, 'q': 1.2},
+      {'f': 3100, 'g': 2.2, 'q': 1.6},
+      {'f': 5600, 'g': 3.2, 'q': 2.0},
+      {'f': 11000, 'g': 3.0, 'q': 0.8, 't': 'highshelf'},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Sennheiser',
+    model: 'HD 560S',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -5.4,
+    bands: [
+      {'f': 40, 'g': 5.0, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 140, 'g': 1.5, 'q': 1.0},
+      {'f': 1400, 'g': 1.6, 'q': 1.5},
+      {'f': 4600, 'g': -3.4, 'q': 2.8},
+      {'f': 7200, 'g': 1.8, 'q': 2.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Sennheiser',
+    model: 'Momentum 4 Wireless',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -4.8,
+    bands: [
+      {'f': 35, 'g': -2.8, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 130, 'g': -2.5, 'q': 1.1},
+      {'f': 2800, 'g': 4.1, 'q': 1.5},
+      {'f': 6100, 'g': 2.4, 'q': 2.1},
+      {'f': 9800, 'g': -2.2, 'q': 2.8},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Audio-Technica',
+    model: 'ATH-M50x',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -5.0,
+    bands: [
+      {'f': 45, 'g': 1.5, 'q': 0.8},
+      {'f': 140, 'g': -3.4, 'q': 1.1},
+      {'f': 1600, 'g': 3.2, 'q': 1.4},
+      {'f': 4200, 'g': 2.8, 'q': 1.8},
+      {'f': 5600, 'g': -3.5, 'q': 3.2},
+      {'f': 10200, 'g': -2.2, 'q': 2.6},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Beyerdynamic',
+    model: 'DT 770 Pro (80 Ohm)',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -6.0,
+    bands: [
+      {'f': 35, 'g': 2.8, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 210, 'g': 2.4, 'q': 1.3},
+      {'f': 3800, 'g': 3.5, 'q': 1.6},
+      {'f': 6100, 'g': -4.2, 'q': 3.2},
+      {'f': 8400, 'g': -5.6, 'q': 3.8},
+      {'f': 12000, 'g': -2.0, 'q': 1.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Beyerdynamic',
+    model: 'DT 990 Pro',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -6.8,
+    bands: [
+      {'f': 35, 'g': 5.8, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 160, 'g': -1.8, 'q': 1.1},
+      {'f': 1800, 'g': 2.8, 'q': 1.4},
+      {'f': 5900, 'g': -4.8, 'q': 3.4},
+      {'f': 8600, 'g': -6.4, 'q': 3.8},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'AKG',
+    model: 'K371',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -2.4,
+    bands: [
+      {'f': 105, 'g': 1.2, 'q': 1.4},
+      {'f': 4100, 'g': 2.0, 'q': 2.2},
+      {'f': 6400, 'g': -1.8, 'q': 3.0},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Philips',
+    model: 'SHP9500',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -6.4,
+    bands: [
+      {'f': 35, 'g': 6.0, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 110, 'g': 2.5, 'q': 0.9},
+      {'f': 2200, 'g': 2.0, 'q': 1.5},
+      {'f': 5800, 'g': -4.2, 'q': 3.2},
+      {'f': 8500, 'g': -2.8, 'q': 2.8},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Moondrop',
+    model: 'Chu II',
+    category: 'IEM',
+    target: 'Harman In-Ear 2019',
+    preampDb: -3.6,
+    bands: [
+      {'f': 35, 'g': 1.8, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 210, 'g': -1.2, 'q': 1.4},
+      {'f': 3200, 'g': 2.4, 'q': 1.8},
+      {'f': 5600, 'g': -2.2, 'q': 3.0},
+      {'f': 11500, 'g': -2.8, 'q': 2.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Moondrop',
+    model: 'Aria 2',
+    category: 'IEM',
+    target: 'Harman In-Ear 2019',
+    preampDb: -3.2,
+    bands: [
+      {'f': 45, 'g': 2.4, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 190, 'g': -1.0, 'q': 1.3},
+      {'f': 2800, 'g': 1.8, 'q': 1.8},
+      {'f': 7800, 'g': -2.6, 'q': 3.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Moondrop',
+    model: 'Blessing 3',
+    category: 'IEM',
+    target: 'Harman In-Ear 2019',
+    preampDb: -4.2,
+    bands: [
+      {'f': 55, 'g': 3.8, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 250, 'g': 1.0, 'q': 1.2},
+      {'f': 4800, 'g': -1.8, 'q': 2.8},
+      {'f': 8200, 'g': -2.4, 'q': 3.4},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Truthear',
+    model: 'ZERO:RED',
+    category: 'IEM',
+    target: 'Harman In-Ear 2019',
+    preampDb: -3.8,
+    bands: [
+      {'f': 45, 'g': 3.2, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 170, 'g': -1.2, 'q': 1.2},
+      {'f': 3100, 'g': 2.8, 'q': 1.7},
+      {'f': 6200, 'g': 1.5, 'q': 2.2},
+      {'f': 12500, 'g': -2.0, 'q': 1.8},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Truthear',
+    model: 'Hexa',
+    category: 'IEM',
+    target: 'Harman In-Ear 2019',
+    preampDb: -4.4,
+    bands: [
+      {'f': 55, 'g': 4.0, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 280, 'g': -1.2, 'q': 1.3},
+      {'f': 3000, 'g': 1.5, 'q': 1.8},
+      {'f': 7500, 'g': -2.2, 'q': 2.8},
+    ],
+  ),
+  AutoEqEntry(
+    brand: '7Hz',
+    model: 'Salnotes Zero 2',
+    category: 'IEM',
+    target: 'Harman In-Ear 2019',
+    preampDb: -3.0,
+    bands: [
+      {'f': 140, 'g': -1.6, 'q': 1.1},
+      {'f': 3200, 'g': 2.2, 'q': 1.8},
+      {'f': 6500, 'g': 1.8, 'q': 2.2},
+      {'f': 11500, 'g': -2.5, 'q': 2.2},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'KZ',
+    model: 'ZS10 Pro X',
+    category: 'IEM',
+    target: 'Harman In-Ear 2019',
+    preampDb: -5.2,
+    bands: [
+      {'f': 45, 'g': 1.5, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 180, 'g': -2.4, 'q': 1.1},
+      {'f': 1400, 'g': 2.4, 'q': 1.3},
+      {'f': 5200, 'g': -3.8, 'q': 2.9},
+      {'f': 8200, 'g': -4.6, 'q': 3.5},
+      {'f': 12500, 'g': -3.0, 'q': 1.5},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'JBL',
+    model: 'Tune 770NC',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -4.0,
+    bands: [
+      {'f': 55, 'g': -1.6, 'q': 0.8},
+      {'f': 230, 'g': -2.2, 'q': 1.3},
+      {'f': 2900, 'g': 3.2, 'q': 1.6},
+      {'f': 6200, 'g': 2.0, 'q': 2.2},
+      {'f': 9800, 'g': -2.0, 'q': 2.8},
+    ],
+  ),
+  AutoEqEntry(
+    brand: 'Marshall',
+    model: 'Major IV',
+    category: 'Over-Ear',
+    target: 'Harman Over-Ear 2018',
+    preampDb: -5.6,
+    bands: [
+      {'f': 40, 'g': 2.4, 'q': 0.7, 't': 'lowshelf'},
+      {'f': 140, 'g': -3.8, 'q': 1.1},
+      {'f': 2400, 'g': 4.8, 'q': 1.5},
+      {'f': 6500, 'g': -3.2, 'q': 2.6},
+    ],
+  ),
+];

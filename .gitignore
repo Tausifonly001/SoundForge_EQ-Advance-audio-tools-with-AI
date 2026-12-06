@@ -1,0 +1,50 @@
+# ─── Secrets & Environment Credentials ───────────────
+.env
+.env.*
+!.env.example
+ai-service/.env
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+key.properties
+local.properties
+google-services.json
+
+# ─── Node / JS Dependencies ──────────────────────────
+node_modules/
+**/node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# ─── Flutter / Dart Build & Tooling ──────────────────
+mobile-app/build/
+mobile-app/.dart_tool/
+mobile-app/.flutter-plugins
+mobile-app/.flutter-plugins-dependencies
+mobile-app/.packages
+mobile-app/pubspec.lock.bak
+**/.dart_tool/
+**/build/
+
+# ─── Android Gradle & Compiled Binaries ──────────────
+mobile-app/android/.gradle/
+mobile-app/android/app/debug/
+mobile-app/android/app/profile/
+mobile-app/android/app/release/
+mobile-app/android/captures/
+*.apk
+*.aab
+*.apks
+*.dex
+
+# ─── IDE, OS & Scratch Files ─────────────────────────
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+tmp/
