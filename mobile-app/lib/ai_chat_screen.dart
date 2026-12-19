@@ -156,12 +156,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.auto_awesome_rounded, size: 16, color: p.cyanAccent),
-                  const SizedBox(width: 6),
-                  Expanded(
+                  Icon(Icons.auto_awesome_rounded, size: 15, color: p.cyanAccent),
+                  const SizedBox(width: 5),
+                  Flexible(
                     child: Text(
-                      'SoundForge AI Assistant',
+                      'AI Engineer',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -169,7 +170,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 ],
               ),
               Text(
-                '${preset.label} • ${_autoSelectModel ? (_dsp.aiLastUsedModel.isNotEmpty ? "Auto: ${_dsp.aiLastUsedModel}" : "Auto Best Model") : (_modelCtrl.text.trim().isEmpty ? "No Model" : _modelCtrl.text.trim())} • ${_dsp.consoleMode.label}',
+                '${preset.label} • ${_autoSelectModel ? (_dsp.aiLastUsedModel.isNotEmpty ? _dsp.aiLastUsedModel.split('/').last : "Auto") : (_modelCtrl.text.trim().isEmpty ? "No Model" : _modelCtrl.text.trim())}',
                 style: studioMonoStyle(fontSize: 10, color: p.textMuted),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -178,30 +179,41 @@ class _AiChatScreenState extends State<AiChatScreen> {
           actions: [
             IconButton(
               tooltip: 'Chat History',
-              icon: Icon(Icons.history_rounded, color: p.skyAccent),
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.history_rounded, size: 21, color: p.skyAccent),
               onPressed: () => _scaffoldKey.currentState?.openDrawer(),
             ),
             IconButton(
               tooltip: 'New Chat',
-              icon: Icon(Icons.add_comment_outlined, color: p.cyanAccent),
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.add_comment_outlined, size: 20, color: p.cyanAccent),
               onPressed: () => _dsp.createNewAiChat(),
             ),
             IconButton(
               tooltip: 'Undo Last Tuning',
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+              padding: EdgeInsets.zero,
               icon: Icon(
                 Icons.undo_rounded,
+                size: 20,
                 color: _dsp.canUndo ? p.emeraldOk : p.textMuted.withValues(alpha: 0.35),
               ),
               onPressed: _dsp.canUndo && !_dsp.aiBusy ? () => _dsp.undo() : null,
             ),
             IconButton(
               tooltip: 'API Key Setup',
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+              padding: EdgeInsets.zero,
               icon: Icon(
                 _draftConfig().isReady ? Icons.vpn_key_rounded : Icons.vpn_key_off_rounded,
+                size: 20,
                 color: _draftConfig().isReady ? p.emeraldOk : p.amberWarn,
               ),
               onPressed: () => setState(() => _showSetup = !_showSetup),
             ),
+            const SizedBox(width: 4),
           ],
         ),
         body: SafeArea(
@@ -708,10 +720,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ],
             ),
             const SizedBox(height: 6),
-            SelectableText(
-              msg.text,
-              style: TextStyle(fontSize: 13, height: 1.42, color: p.textPrimary),
-            ),
+            _buildRichMessageText(msg.text, p),
             if (!isUser && (msg.appliedPresetName != null || msg.appliedChanges.isNotEmpty)) ...[
               const SizedBox(height: 10),
               Container(
@@ -772,6 +781,33 @@ class _AiChatScreenState extends State<AiChatScreen> {
     );
   }
 
+  /// Renders inline **bold** and `code` spans cleanly without raw Markdown asterisks.
+  Widget _buildRichMessageText(String raw, StudioPalette p) {
+    final baseStyle = TextStyle(fontSize: 13, height: 1.44, color: p.textPrimary);
+    final boldStyle = baseStyle.copyWith(fontWeight: FontWeight.w800);
+    final codeStyle = studioMonoStyle(fontSize: 11.8, color: p.cyanAccent, fontWeight: FontWeight.w600);
+    final pattern = RegExp(r'\*\*([^*]+)\*\*|`([^`]+)`');
+    final spans = <InlineSpan>[];
+    var pos = 0;
+    for (final m in pattern.allMatches(raw)) {
+      if (m.start > pos) {
+        spans.add(TextSpan(text: raw.substring(pos, m.start)));
+      }
+      final boldText = m.group(1);
+      final codeText = m.group(2);
+      if (boldText != null) {
+        spans.add(TextSpan(text: boldText, style: boldStyle));
+      } else if (codeText != null) {
+        spans.add(TextSpan(text: codeText, style: codeStyle));
+      }
+      pos = m.end;
+    }
+    if (pos < raw.length) {
+      spans.add(TextSpan(text: raw.substring(pos)));
+    }
+    return SelectableText.rich(TextSpan(style: baseStyle, children: spans));
+  }
+
   Widget _buildThinkingBubble(StudioPalette p) {
     return Align(
       alignment: Alignment.centerLeft,
@@ -821,7 +857,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               textInputAction: TextInputAction.newline,
               style: TextStyle(fontSize: 13.5, color: p.textPrimary),
               decoration: InputDecoration(
-                hintText: 'Follow-up ya naya prompt likhein (Hinglish/English)...',
+                hintText: 'Ask AI to tune or explain your sound…',
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(18),

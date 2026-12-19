@@ -322,8 +322,8 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             : p.borderLine;
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-      padding: const EdgeInsets.fromLTRB(11, 9, 10, 8),
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      padding: const EdgeInsets.fromLTRB(11, 8, 10, 8),
       decoration: p.cardDecoration(elevated: true, borderColor: borderColor, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -719,13 +719,13 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
         }
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(12, 2, 12, 24),
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 16),
           children: [
             _buildConsoleSwitcherStrip(p, mode),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             _buildHeadroomBanner(p),
-            _buildUnifiedCurveCard(p, mode, curveHeight: 162),
-            const SizedBox(height: 8),
+            _buildUnifiedCurveCard(p, mode, curveHeight: 150),
+            const SizedBox(height: 6),
             _buildFaderOrParametricConsole(p, mode),
           ],
         );
@@ -1437,6 +1437,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           FilterChip(
+                            showCheckmark: false,
                             visualDensity: VisualDensity.compact,
                             label: Text(
                               'Solo',
@@ -1449,11 +1450,12 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                             selected: _dsp.soloBandId == selected.id,
                             selectedColor: p.amberWarn,
                             backgroundColor: p.bgCanvas,
-                            side: BorderSide(color: p.borderLine),
+                            side: BorderSide(color: _dsp.soloBandId == selected.id ? p.amberWarn : p.borderLine),
                             onSelected: (_) => _dsp.toggleSoloBand(selected.id),
                           ),
                           const SizedBox(width: 6),
                           FilterChip(
+                            showCheckmark: false,
                             visualDensity: VisualDensity.compact,
                             label: Text(
                               selected.enabled ? 'On' : 'Off',
@@ -1466,7 +1468,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                             selected: selected.enabled,
                             selectedColor: p.cyanAccent,
                             backgroundColor: p.bgCanvas,
-                            side: BorderSide(color: p.borderLine),
+                            side: BorderSide(color: selected.enabled ? p.cyanAccent : p.borderLine),
                             onSelected: (v) => _dsp.updateBand(selected.id, enabled: v),
                           ),
                           IconButton(
@@ -1481,32 +1483,56 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   ),
                 ),
                 const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: kFilterTypes.map((t) {
-                      final active = selected.type == t;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
-                            _filterDisplayName(t),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: active ? p.onAccent : p.textPrimary,
+                Stack(
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.only(right: 14),
+                      child: Row(
+                        children: kFilterTypes.map((t) {
+                          final active = selected.type == t;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                _filterDisplayName(t),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: active ? p.onAccent : p.textPrimary,
+                                ),
+                              ),
+                              selected: active,
+                              selectedColor: p.skyAccent,
+                              backgroundColor: p.bgCanvas,
+                              side: BorderSide(color: active ? p.skyAccent : p.borderLine),
+                              onSelected: (_) => _dsp.updateBand(selected.id, type: t),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      bottom: 0,
+                      right: 0,
+                      width: 16,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [p.cardBg.withValues(alpha: 0.0), p.cardBg],
                             ),
                           ),
-                          selected: active,
-                          selectedColor: p.skyAccent,
-                          backgroundColor: p.bgCanvas,
-                          side: BorderSide(color: active ? p.skyAccent : p.borderLine),
-                          onSelected: (_) => _dsp.updateBand(selected.id, type: t),
                         ),
-                      );
-                    }).toList(),
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 PrecisionHorizontalControl(
@@ -1577,9 +1603,9 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     required double minFaderWidth,
   }) {
     const double scaleW = 28.0;
-    const double deckHeight = 208.0;
-    const double headerH = 24.0; // gain readout + gap
-    const double footerH = 20.0; // freq label + gap
+    const double deckHeight = 194.0;
+    const double headerH = 22.0; // gain readout + gap
+    const double footerH = 18.0; // freq label + gap
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1710,14 +1736,14 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                         top: 0,
                         bottom: 0,
                         right: 0,
-                        width: 18,
+                        width: 12,
                         child: IgnorePointer(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
-                                colors: [p.cardBg.withValues(alpha: 0.0), p.cardBg.withValues(alpha: 0.92)],
+                                colors: [p.cardBg.withValues(alpha: 0.0), p.cardBg.withValues(alpha: 0.9)],
                               ),
                             ),
                           ),
@@ -2009,7 +2035,8 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 _inlineStatusBanner(
                   icon: Icons.warning_amber_rounded,
                   color: _dsp.hasClippingRisk ? p.coralPeak : p.amberWarn,
-                  text: 'Peak ${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB • Lower preamp for headroom',
+                  text:
+                      'Peak ${_dsp.computeEstimatedPeakDb() >= 0 ? "+" : ""}${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB • Lower preamp for headroom',
                   trailing: TextButton(
                     onPressed: () {
                       _dsp.autoCompensatePreamp();
@@ -2068,7 +2095,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('ISO 226 Equal-Loudness Contour', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('Equal-Loudness (ISO 226)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
                         Text('Volume-reactive sub-bass & treble compensation', style: TextStyle(fontSize: 11, color: p.textMuted)),
                       ],
                     ),
@@ -2631,6 +2658,10 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   ),
                   Switch(
                     value: _dsp.globalMixMode,
+                    activeTrackColor: p.amberWarn,
+                    thumbColor: WidgetStateProperty.resolveWith(
+                      (s) => s.contains(WidgetState.selected) ? p.onAccent : p.textMuted,
+                    ),
                     onChanged: (v) async {
                       if (v) {
                         final ok = await _confirmAction(
@@ -3173,18 +3204,23 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 ),
               ),
               const SizedBox(height: 8),
-              // Prominent Ear Calibration Wizard CTA
+              // Prominent Ear Calibration Wizard CTA (explicit iconColor avoids M3 tonal washout)
               SizedBox(
                 width: double.infinity,
-                child: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: p.indigoAccent.withValues(alpha: 0.16),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: p.indigoAccent.withValues(alpha: p.isDark ? 0.16 : 0.10),
                     foregroundColor: p.indigoAccent,
+                    iconColor: p.indigoAccent,
+                    side: BorderSide(color: p.indigoAccent.withValues(alpha: 0.45)),
                     padding: const EdgeInsets.symmetric(vertical: 11),
                   ),
                   onPressed: _openAudiogramWizard,
-                  icon: const Icon(Icons.hearing_rounded, size: 18),
-                  label: const Text('Ear Calibration Wizard (L/R)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  icon: Icon(Icons.hearing_rounded, size: 18, color: p.indigoAccent),
+                  label: Text(
+                    'Ear Calibration Wizard (L/R)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.indigoAccent),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -3206,11 +3242,9 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 ),
               ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 7,
-                runSpacing: 7,
-                children: [
-                  for (final item in const [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const signals = [
                     ('pink', 'Pink Noise'),
                     ('sine', 'Sine Tone'),
                     ('sweep', '20Hz-20kHz Sweep'),
@@ -3219,24 +3253,51 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     ('left', 'Left Only'),
                     ('right', 'Right Only'),
                     ('stereo', 'Stereo Check'),
-                  ])
-                    ChoiceChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(
-                        item.$2,
-                        style: TextStyle(
-                          fontSize: 11.2,
-                          fontWeight: FontWeight.w700,
-                          color: _dsp.testSignalActive && _dsp.testSignalMode == item.$1 ? p.onAccent : p.textPrimary,
+                  ];
+                  final pillW = (constraints.maxWidth - 8) / 2;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: signals.map((item) {
+                      final active = _dsp.testSignalActive && _dsp.testSignalMode == item.$1;
+                      return SizedBox(
+                        width: pillW,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(11),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              _dsp.startTestSignal(item.$1);
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: active ? p.cyanAccent : p.bgCanvas,
+                                borderRadius: BorderRadius.circular(11),
+                                border: Border.all(color: active ? p.cyanAccent : p.borderLine),
+                              ),
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    item.$2,
+                                    style: TextStyle(
+                                      fontSize: 11.4,
+                                      fontWeight: FontWeight.w700,
+                                      color: active ? p.onAccent : p.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                      selected: _dsp.testSignalActive && _dsp.testSignalMode == item.$1,
-                      selectedColor: p.cyanAccent,
-                      backgroundColor: p.bgCanvas,
-                      side: BorderSide(color: p.borderLine),
-                      onSelected: (_) => _dsp.startTestSignal(item.$1),
-                    ),
-                ],
+                      );
+                    }).toList(),
+                  );
+                },
               ),
               const SizedBox(height: 10),
               PrecisionHorizontalControl(
@@ -3288,7 +3349,11 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                         p,
                         tileW,
                         'Legacy EQ',
-                        _dsp.hasEqualizer ? '${_dsp.legacyBandCount}b (${_dsp.legacyMinDb.toStringAsFixed(0)}..+${_dsp.legacyMaxDb.toStringAsFixed(0)})' : 'None',
+                        _dsp.hasEqualizer
+                            ? (_dsp.legacyBandCount > 0
+                                ? '${_dsp.legacyBandCount}b (${_dsp.legacyMinDb.toStringAsFixed(0)}..+${_dsp.legacyMaxDb.toStringAsFixed(0)})'
+                                : (_dsp.hasDynamicsProcessing ? 'Standby (DP)' : 'Standby'))
+                            : 'None',
                         _dsp.hasEqualizer ? p.emeraldOk : p.textMuted,
                       ),
                       _capTile(p, tileW, 'LoudnessEnh', _dsp.hasLoudnessEnhancer ? 'Available' : 'Missing', _dsp.hasLoudnessEnhancer ? p.emeraldOk : p.textMuted),
@@ -3299,12 +3364,19 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 },
               ),
               const SizedBox(height: 10),
-              _inlineStatusBanner(
-                icon: _dsp.competingEffects.isEmpty ? Icons.check_circle_outline_rounded : Icons.warning_amber_rounded,
-                color: _dsp.competingEffects.isEmpty ? p.emeraldOk : p.amberWarn,
-                text: _dsp.competingEffects.isEmpty
-                    ? 'No competing system DSP effects detected'
-                    : 'Other effects (${_dsp.competingEffects.length}): ${_dsp.competingEffects.take(4).join(", ")}${_dsp.competingEffects.length > 4 ? "…" : ""}',
+              InkWell(
+                onTap: _dsp.competingEffects.isEmpty ? null : _openCompetingEffectsDialog,
+                borderRadius: BorderRadius.circular(10),
+                child: _inlineStatusBanner(
+                  icon: _dsp.competingEffects.isEmpty ? Icons.check_circle_outline_rounded : Icons.warning_amber_rounded,
+                  color: _dsp.competingEffects.isEmpty ? p.emeraldOk : p.amberWarn,
+                  text: _dsp.competingEffects.isEmpty
+                      ? 'No competing system DSP effects detected'
+                      : 'Other effects (${_dsp.competingEffects.length}): ${_dsp.competingEffects.take(2).join(", ")} • Tap to view all',
+                  trailing: _dsp.competingEffects.isEmpty
+                      ? null
+                      : Icon(Icons.chevron_right_rounded, size: 16, color: p.amberWarn),
+                ),
               ),
             ],
           ),
@@ -3449,16 +3521,20 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                       ],
                     ),
                   ),
-                  FilledButton.tonalIcon(
+                  FilledButton.icon(
                     onPressed: _openAutoEqFinderSheet,
                     style: FilledButton.styleFrom(
-                      backgroundColor: p.cyanAccent.withValues(alpha: 0.16),
-                      foregroundColor: p.cyanAccent,
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                      backgroundColor: p.cyanAccent,
+                      foregroundColor: p.onAccent,
+                      iconColor: p.onAccent,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                       minimumSize: Size.zero,
                     ),
-                    icon: const Icon(Icons.search_rounded, size: 15),
-                    label: const Text('Headphone DB', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                    icon: Icon(Icons.search_rounded, size: 15, color: p.onAccent),
+                    label: Text(
+                      'Headphone DB',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.onAccent),
+                    ),
                   ),
                 ],
               ),
@@ -3879,6 +3955,62 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
         border: Border.all(color: accent.withValues(alpha: 0.3)),
       ),
       child: Icon(icon, size: 19, color: accent),
+    );
+  }
+
+  void _openCompetingEffectsDialog() {
+    final p = _p;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.cardBg,
+        title: Text(
+          'System Audio Effects (${_dsp.competingEffects.length})',
+          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textPrimary),
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'These effects were reported by Android AudioEffect.queryEffects(). If Dolby/Spatial audio competes with SoundForge, disable it in System Audio Settings.',
+                  style: TextStyle(fontSize: 11.5, height: 1.4, color: p.textMuted),
+                ),
+                const SizedBox(height: 10),
+                ..._dsp.competingEffects.map(
+                  (name) => Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: p.bgCanvas,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.borderLine),
+                    ),
+                    child: Text(name, style: studioMonoStyle(fontSize: 11, color: p.textPrimary, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _dsp.openSystemEqSettings();
+            },
+            child: const Text('System EQ'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.onAccent),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -4754,7 +4886,6 @@ class _AutoEqFinderSheetState extends State<_AutoEqFinderSheet> {
               const SizedBox(height: 10),
               TextField(
                 controller: _queryCtrl,
-                autofocus: true,
                 decoration: const InputDecoration(
                   hintText: 'Search Sony, Galaxy Buds, Moondrop, HD 600…',
                   prefixIcon: Icon(Icons.search_rounded),
@@ -4775,8 +4906,9 @@ class _AutoEqFinderSheetState extends State<_AutoEqFinderSheet> {
                             contentPadding: EdgeInsets.zero,
                             title: Text(item.displayName, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textPrimary)),
                             subtitle: Text(
-                              '${item.category} • ${item.target} • Preamp ${item.preampDb.toStringAsFixed(1)} dB (${item.bands.length} bands)',
+                              '${item.category} • ${item.target.replaceAll('Over-Ear ', '').replaceAll('In-Ear ', '')} • ${item.preampDb.toStringAsFixed(1)} dB • ${item.bands.length}b',
                               style: TextStyle(fontSize: 11, color: p.textMuted),
+                              overflow: TextOverflow.ellipsis,
                             ),
                             trailing: FilledButton(
                               style: FilledButton.styleFrom(

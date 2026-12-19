@@ -242,12 +242,12 @@ void main() {
     await tester.tap(find.text('Bass'));
     await tester.pumpAndSettle();
     await tester.dragUntilVisible(
-      find.text('ISO 226 Equal-Loudness Contour'),
+      find.text('Equal-Loudness (ISO 226)'),
       find.byType(ListView).last,
       const Offset(0, -250),
     );
     await tester.pumpAndSettle();
-    expect(find.text('ISO 226 Equal-Loudness Contour'), findsOneWidget);
+    expect(find.text('Equal-Loudness (ISO 226)'), findsOneWidget);
     await tester.dragUntilVisible(
       find.text('Hardware Virtualizer'),
       find.byType(ListView).last,
@@ -700,7 +700,7 @@ void main() {
                 'message': {
                   'content': jsonEncode({
                     'reply': calls == 1
-                        ? 'Punchy bass +8dB aur crystal vocals set kar diye.'
+                        ? '**Bass:** Punchy bass +8dB aur crystal vocals set kar diye.'
                         : 'Context yaad rakhte hue thoda aur warmth + treble soften kar diya.',
                     'applySettings': true,
                     'presetName': calls == 1 ? 'Hinglish Vibe' : 'Refined Warm Vibe',
@@ -732,7 +732,7 @@ void main() {
     await tester.tap(find.text('AI Chat'));
     await tester.pumpAndSettle();
 
-    expect(find.text('SoundForge AI Assistant'), findsOneWidget);
+    expect(find.text('AI Engineer'), findsOneWidget);
     expect(find.text('Groq'), findsOneWidget);
 
     await tester.tap(find.text('Groq'));
@@ -757,6 +757,7 @@ void main() {
 
     expect(mockDsp.bassGainDb, equals(8.0));
     expect(find.text('Applied: Hinglish Vibe'), findsOneWidget);
+    expect(find.textContaining('**Bass:**'), findsNothing);
 
     // Multi-turn follow-up remembers first turn
     final composerFinder = find.byType(TextField).last;

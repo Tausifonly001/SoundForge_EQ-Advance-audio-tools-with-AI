@@ -692,8 +692,8 @@ class _HorizontalSliderPainter extends CustomPainter {
         Offset(originX, cy - 8),
         Offset(originX, cy + 8),
         Paint()
-          ..color = palette.textMuted.withValues(alpha: 0.55)
-          ..strokeWidth = 1.3
+          ..color = palette.textMuted.withValues(alpha: palette.isDark ? 0.58 : 0.75)
+          ..strokeWidth = 1.4
           ..strokeCap = StrokeCap.round,
       );
     }
