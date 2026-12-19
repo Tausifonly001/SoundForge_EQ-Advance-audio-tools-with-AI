@@ -76,6 +76,8 @@ class SoundForgeHomePage extends StatefulWidget {
 class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTickerProviderStateMixin {
   int _tabIndex = 0;
   int _selectedMbcBand = 0;
+  EqBandGroup _activeEqGroup = EqBandGroup.bass;
+  final Map<EqBandGroup, String> _lastSelectedByGroup = {};
   final TextEditingController _presetTitleCtrl = TextEditingController();
   late final AnimationController _pulseCtrl;
 
@@ -99,7 +101,8 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   }
 
   void _syncPulseState() {
-    final shouldPulse = _dsp.serviceRunning && !_dsp.bypassed && (_dsp.activePlaybackCount > 0 || _dsp.testSignalActive);
+    final shouldPulse =
+        _dsp.serviceRunning && !_dsp.bypassed && (_dsp.activePlaybackCount > 0 || _dsp.testSignalActive);
     if (shouldPulse && !_pulseCtrl.isAnimating) {
       _pulseCtrl.repeat(reverse: true);
     } else if (!shouldPulse && _pulseCtrl.isAnimating) {
@@ -116,12 +119,35 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     super.dispose();
   }
 
-  String _formatFreq(double hz) {
-    final rounded = hz.round();
-    if (rounded >= 1000) {
-      return '${(rounded / 1000).toStringAsFixed(rounded % 1000 == 0 ? 0 : 1)}k';
+  void _selectEqGroup(EqBandGroup group, {bool syncSelection = true}) {
+    if (_activeEqGroup == group && !syncSelection) return;
+    setState(() => _activeEqGroup = group);
+    if (syncSelection && _dsp.consoleMode == EqConsoleMode.band31) {
+      final inGroup = _dsp.parametricBands.where((b) => group.containsFreq(b.freq)).toList();
+      if (inGroup.isEmpty) return;
+      final cur = _dsp.selectedBand;
+      if (cur != null && group.containsFreq(cur.freq)) {
+        _lastSelectedByGroup[group] = cur.id;
+        return;
+      }
+      final remembered = _lastSelectedByGroup[group];
+      final target = inGroup.where((b) => b.id == remembered).firstOrNull ?? inGroup.first;
+      _dsp.selectBand(target.id);
     }
-    return '$rounded';
+  }
+
+  void _resetBandGroupFlat(EqBandGroup group) {
+    final inGroup = _dsp.parametricBands.where((b) => group.containsFreq(b.freq)).toList();
+    for (final b in inGroup) {
+      _dsp.updateBand(b.id, gain: 0.0, enabled: true);
+    }
+    _showSnack('${group.label} bands reset to 0.0 dB');
+  }
+
+  bool _groupHasEdits(EqBandGroup group) {
+    return _dsp.parametricBands
+        .where((b) => group.containsFreq(b.freq))
+        .any((b) => b.gain.abs() > 0.05 || !b.enabled);
   }
 
   double _freqToLog(double hz) => (math.log(hz.clamp(20.0, 20000.0) / 20.0) / math.log(1000.0)).clamp(0.0, 1.0);
@@ -134,18 +160,37 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   void _showSnack(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: _p.cardBgHi,
-        content: Text(msg, style: TextStyle(color: _p.textPrimary)),
+        content: Text(msg),
         duration: const Duration(seconds: 2),
       ),
     );
   }
 
+  String _shortFilterTag(String type) => switch (type) {
+        'lowshelf' => 'LS',
+        'highshelf' => 'HS',
+        'highpass' => 'HP',
+        'lowpass' => 'LP',
+        'bandpass' => 'BP',
+        'notch' => 'NT',
+        _ => 'PK',
+      };
+
   @override
   Widget build(BuildContext context) {
     final p = _p;
-    return Scaffold(
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: p.isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: p.isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: p.navBg,
+      systemNavigationBarIconBrightness: p.isDark ? Brightness.light : Brightness.dark,
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Scaffold(
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             _buildHeaderEngineBar(),
@@ -164,19 +209,44 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: p.navBg,
-        indicatorColor: p.cyanAccent.withValues(alpha: 0.18),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.equalizer_rounded), label: 'EQ'),
-          NavigationDestination(icon: Icon(Icons.volume_up_rounded), label: 'Bass'),
-          NavigationDestination(icon: Icon(Icons.tune_rounded), label: 'Dynamics'),
-          NavigationDestination(icon: Icon(Icons.sensors_rounded), label: 'Routes'),
-          NavigationDestination(icon: Icon(Icons.bookmarks_rounded), label: 'Presets'),
-        ],
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: p.navBg,
+          border: Border(top: BorderSide(color: p.borderLine, width: 1)),
+        ),
+        child: NavigationBar(
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          selectedIndex: _tabIndex,
+          onDestinationSelected: (i) {
+            HapticFeedback.selectionClick();
+            setState(() => _tabIndex = i);
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.equalizer_rounded),
+              label: 'EQ',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.volume_up_outlined),
+              selectedIcon: Icon(Icons.volume_up_rounded),
+              label: 'Bass',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.tune_rounded),
+              label: 'Dynamics',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.sensors_rounded),
+              label: 'Routes',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bookmarks_outlined),
+              selectedIcon: Icon(Icons.bookmarks_rounded),
+              label: 'Presets',
+            ),
+          ],
+        ),
+      ),
       ),
     );
   }
@@ -192,14 +262,14 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: p.cardBg,
-        title: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
-        content: Text(message, style: TextStyle(fontSize: 12.5, color: p.textMuted)),
+        title: Text(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+        content: Text(message, style: TextStyle(fontSize: 12.5, height: 1.4, color: p.textMuted)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: destructive ? p.coralPeak : p.cyanAccent,
-              foregroundColor: p.isDark ? p.bgCanvas : Colors.white,
+              foregroundColor: p.onAccent,
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(confirmLabel, style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -210,24 +280,25 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     return res == true;
   }
 
+  // ─── SLIM, CALM STUDIO HEADER ──────────────────────────────────────────────
+
   Widget _buildHeaderEngineBar() {
     final p = _p;
     final active = _dsp.serviceRunning;
     final bypassed = _dsp.bypassed;
     final lost = active && _dsp.anyControlLost;
     final initFailed = active && _dsp.engineInitFailed;
+    final hasError = (active && initFailed) || (!active && _dsp.lastError != null);
 
     final String statusLine = !active
-        ? (_dsp.lastError != null
-            ? 'Engine Init Failed • Check diagnostics'
-            : 'Standby • Tap START to attach DSP')
+        ? (_dsp.lastError != null ? 'Init failed • Tap menu' : 'Standby')
         : initFailed
-            ? 'ENGINE ERROR • ${_dsp.lastError ?? "No native DSP effect available"}'
+            ? 'ENGINE ERROR • ${_dsp.lastError ?? "Unavailable"}'
             : lost
-                ? 'CONTROL LOST • System/OEM effect took priority'
+                ? 'Control lost • Check OEM EQ'
                 : (bypassed
-                    ? 'BYPASSED • Dry audio pass-through'
-                    : '${_dsp.routeLabel} • ${_dsp.consoleMode.label} • +${_dsp.volumeBoostDb.toStringAsFixed(0)}dB');
+                    ? 'Bypassed • Dry signal'
+                    : '${_dsp.consoleMode.label}${_dsp.volumeBoostDb > 0.2 ? " • +${_dsp.volumeBoostDb.toStringAsFixed(0)}dB" : ""}');
 
     final Color statusColor = !active
         ? (_dsp.lastError != null ? p.coralPeak : p.textMuted)
@@ -242,26 +313,18 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
       _ => Icons.speaker_rounded,
     };
 
+    final Color borderColor = hasError
+        ? p.coralPeak.withValues(alpha: 0.65)
+        : active
+            ? (lost
+                ? p.coralPeak.withValues(alpha: 0.6)
+                : (bypassed ? p.amberWarn.withValues(alpha: 0.48) : p.cyanAccent.withValues(alpha: 0.38)))
+            : p.borderLine;
+
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [p.cardBgHi, p.cardBg],
-        ),
-        border: Border.all(
-          color: (active && initFailed) || (!active && _dsp.lastError != null)
-              ? p.coralPeak.withValues(alpha: 0.7)
-              : active
-                  ? (lost
-                      ? p.coralPeak.withValues(alpha: 0.65)
-                      : (bypassed ? p.amberWarn.withValues(alpha: 0.5) : p.cyanAccent.withValues(alpha: 0.45)))
-                  : p.borderLine,
-        ),
-      ),
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      padding: const EdgeInsets.fromLTRB(11, 9, 10, 8),
+      decoration: p.cardDecoration(elevated: true, borderColor: borderColor, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -272,32 +335,30 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 child: AnimatedBuilder(
                   animation: _pulseCtrl,
                   builder: (context, _) {
-                    final glow = (active && !bypassed && (_dsp.activePlaybackCount > 0 || _dsp.testSignalActive))
-                        ? (0.28 + _pulseCtrl.value * 0.45)
-                        : 0.0;
+                    final isLive =
+                        active && !bypassed && (_dsp.activePlaybackCount > 0 || _dsp.testSignalActive);
+                    final glow = isLive ? (0.28 + _pulseCtrl.value * 0.42) : 0.0;
                     return Container(
-                      width: 40,
-                      height: 40,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [p.cardBgHi, p.bgCanvas],
-                        ),
+                        borderRadius: BorderRadius.circular(11),
+                        color: p.bgCanvas,
                         border: Border.all(
-                          color: glow > 0 ? p.cyanAccent.withValues(alpha: glow + 0.25) : p.cyanAccent.withValues(alpha: 0.4),
-                          width: glow > 0 ? 1.5 : 1.0,
+                          color: glow > 0
+                              ? p.cyanAccent.withValues(alpha: glow + 0.25)
+                              : p.cyanAccent.withValues(alpha: 0.35),
+                          width: glow > 0 ? 1.4 : 1.0,
                         ),
                         boxShadow: glow > 0
-                            ? [BoxShadow(color: p.cyanAccent.withValues(alpha: glow * 0.35), blurRadius: 10)]
+                            ? [BoxShadow(color: p.cyanAccent.withValues(alpha: glow * 0.3), blurRadius: 9)]
                             : null,
                       ),
                       child: CustomPaint(
                         painter: _BrandLogoPainter(
                           palette: p,
                           pulsePhase: _pulseCtrl.value,
-                          isLive: glow > 0,
+                          isLive: isLive,
                         ),
                       ),
                     );
@@ -311,45 +372,89 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   children: [
                     Text(
                       'SoundForge EQ',
-                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textPrimary, letterSpacing: -0.2),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      statusLine,
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: statusColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: p.textPrimary,
+                        letterSpacing: -0.25,
                       ),
                       overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 1),
+                    Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: statusColor,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            statusLine,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: statusColor,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              if (active)
-                TextButton(
-                  onPressed: _dsp.toggleBypass,
-                  style: TextButton.styleFrom(
-                    foregroundColor: bypassed ? p.amberWarn : p.textMuted,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  child: Text(
-                    bypassed ? 'RESUME' : 'BYPASS',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+              if (active) ...[
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: _dsp.toggleBypass,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: bypassed ? p.amberWarn.withValues(alpha: 0.16) : p.subtleSurface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: bypassed ? p.amberWarn.withValues(alpha: 0.5) : p.borderLine,
+                        ),
+                      ),
+                      child: Text(
+                        bypassed ? 'RESUME' : 'BYPASS',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: bypassed ? p.amberWarn : p.textMuted,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+                const SizedBox(width: 6),
+              ],
               FilledButton.icon(
                 onPressed: _dsp.toggleService,
                 style: FilledButton.styleFrom(
                   backgroundColor: active ? (initFailed ? p.coralPeak : p.emeraldOk) : p.cyanAccent,
-                  foregroundColor: p.isDark ? p.bgCanvas : Colors.white,
+                  foregroundColor: p.onAccent,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: Icon(
-                  active ? (initFailed ? Icons.error_outline_rounded : Icons.power_settings_new_rounded) : Icons.play_arrow_rounded,
-                  size: 17,
+                  active
+                      ? (initFailed ? Icons.error_outline_rounded : Icons.power_settings_new_rounded)
+                      : Icons.play_arrow_rounded,
+                  size: 16,
                 ),
-                label: Text(active ? (initFailed ? 'ERR' : 'ON') : 'START', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                label: Text(
+                  active ? (initFailed ? 'ERR' : 'ON') : 'START',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
@@ -357,95 +462,225 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
           Row(
             children: [
               Expanded(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => setState(() => _tabIndex = 3),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      decoration: BoxDecoration(
+                        color: p.bgCanvas,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _dsp.globalMixMode ? p.amberWarn.withValues(alpha: 0.45) : p.borderLine,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(routeIcon, size: 14, color: p.skyAccent),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _dsp.globalMixMode
+                                  ? '${_dsp.routeLabel} • S0 (Exp)'
+                                  : '${_dsp.routeLabel} • ${_dsp.activeProfileSource}',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.textPrimary),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (_dsp.activePlaybackCount > 0) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: p.emeraldOk.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${_dsp.activePlaybackCount} live',
+                                style: TextStyle(fontSize: 9.5, color: p.emeraldOk, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Material(
+                color: Colors.transparent,
                 child: InkWell(
-                  onTap: () => setState(() => _tabIndex = 3),
+                  onTap: _openAiSoundTunerSheet,
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: BoxDecoration(
-                      color: p.bgCanvas,
+                      color: _dsp.aiConfig.hasApiKey
+                          ? p.cyanAccent.withValues(alpha: 0.16)
+                          : p.amberWarn.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: _dsp.globalMixMode ? p.amberWarn.withValues(alpha: 0.45) : p.borderLine),
+                      border: Border.all(
+                        color: (_dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn).withValues(alpha: 0.45),
+                      ),
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(routeIcon, size: 14, color: p.skyAccent),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            _dsp.globalMixMode
-                                ? '${_dsp.routeLabel} • Legacy Sess 0 (Exp)'
-                                : '${_dsp.routeLabel} • Per-App • ${_dsp.activeProfileSource}',
-                            style: TextStyle(fontSize: 11, color: p.textPrimary),
-                            overflow: TextOverflow.ellipsis,
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 14,
+                          color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'AI Chat',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
                           ),
                         ),
-                        if (_dsp.activePlaybackCount > 0)
-                          Text(
-                            '${_dsp.activePlaybackCount} act',
-                            style: TextStyle(fontSize: 10, color: p.emeraldOk, fontWeight: FontWeight.w700),
-                          ),
                       ],
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
-              FilledButton.tonalIcon(
-                onPressed: _openAiSoundTunerSheet,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _dsp.aiConfig.hasApiKey
-                      ? p.cyanAccent.withValues(alpha: 0.18)
-                      : p.amberWarn.withValues(alpha: 0.16),
-                  foregroundColor: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              Tooltip(
+                message: 'Studio Quick Settings',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: _openStudioQuickMenu,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: p.bgCanvas,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: p.borderLine),
+                      ),
+                      child: Icon(Icons.more_horiz_rounded, size: 18, color: p.textMuted),
+                    ),
+                  ),
                 ),
-                icon: const Icon(Icons.auto_awesome_rounded, size: 15),
-                label: const Text('AI Chat', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(width: 2),
-              IconButton(
-                onPressed: () {
-                  final nextIdx = (_dsp.themeMode.index + 1) % StudioThemeMode.values.length;
-                  final next = StudioThemeMode.values[nextIdx];
-                  _dsp.setThemeMode(next);
-                  _showSnack('Theme: ${next.label}');
-                },
-                tooltip: 'Switch Studio Theme (${_dsp.themeMode.label})',
-                icon: Icon(
-                  _dsp.themeMode == StudioThemeMode.daylightStudio ? Icons.light_mode_rounded : Icons.palette_outlined,
-                  size: 18,
-                  color: p.skyAccent,
-                ),
-              ),
-              IconButton(
-                onPressed: _dsp.openSystemEqSettings,
-                tooltip: 'System Audio / Dolby / OEM EQ Settings',
-                icon: Icon(Icons.settings_input_component_rounded, size: 18, color: p.textMuted),
-              ),
-              IconButton(
-                onPressed: _openAboutCopyrightDialog,
-                tooltip: 'About & Copyright (© 2026 Tausifonly001)',
-                icon: Icon(Icons.info_outline_rounded, size: 18, color: p.textMuted),
               ),
             ],
           ),
           if (_dsp.persistenceWarning != null) ...[
-            const SizedBox(height: 4),
-            Text(_dsp.persistenceWarning!, style: TextStyle(fontSize: 10, color: p.amberWarn)),
+            const SizedBox(height: 6),
+            _inlineStatusBanner(
+              icon: Icons.warning_amber_rounded,
+              text: _dsp.persistenceWarning!,
+              color: p.amberWarn,
+            ),
           ],
-          if (_dsp.lastError != null) ...[
-            const SizedBox(height: 4),
-            Text(_dsp.lastError!, style: TextStyle(fontSize: 10, color: p.coralPeak)),
+          if (_dsp.lastError != null && !initFailed) ...[
+            const SizedBox(height: 6),
+            _inlineStatusBanner(
+              icon: Icons.error_outline_rounded,
+              text: _dsp.lastError!,
+              color: p.coralPeak,
+            ),
           ],
         ],
       ),
     );
   }
 
-  // ─── TAB 1: MULTI-CONSOLE EQ (7 / 10 / 12 / CUSTOM) + LANDSCAPE LAYOUT ─────
+  Widget _inlineStatusBanner({
+    required IconData icon,
+    required String text,
+    required Color color,
+    Widget? trailing,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.11),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _p.textPrimary),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 6), trailing],
+        ],
+      ),
+    );
+  }
+
+  void _openStudioQuickMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final p = _p;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Studio Quick Settings',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary),
+                ),
+                const SizedBox(height: 10),
+                Text('APPEARANCE', style: p.sectionLabelStyle),
+                const SizedBox(height: 8),
+                _buildThemeSwatchRow(p, closeSheetOnTap: true, sheetContext: ctx),
+                const SizedBox(height: 12),
+                Divider(color: p.borderLine),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.settings_input_component_rounded, color: p.skyAccent),
+                  title: Text('System Audio / Dolby EQ', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                  subtitle: Text('Disable conflicting OEM enhancers', style: TextStyle(fontSize: 11.5, color: p.textMuted)),
+                  trailing: Icon(Icons.open_in_new_rounded, size: 16, color: p.textMuted),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _dsp.openSystemEqSettings();
+                  },
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.info_outline_rounded, color: p.cyanAccent),
+                  title: Text('About & License', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                  subtitle: Text('Copyright © 2026 Tausifonly001', style: TextStyle(fontSize: 11.5, color: p.textMuted)),
+                  trailing: Icon(Icons.chevron_right_rounded, size: 18, color: p.textMuted),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openAboutCopyrightDialog();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ─── TAB 1: EQ CONSOLE (WITH 31-BAND BASS / MIDS / HIGHS PILLS) ─────────────
 
   Widget _buildEqConsolesTab() {
     final p = _p;
@@ -461,23 +696,19 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
               Expanded(
                 flex: 5,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 6, 20),
+                  padding: const EdgeInsets.fromLTRB(12, 2, 6, 20),
                   children: [
                     _buildConsoleSwitcherStrip(p, mode),
                     const SizedBox(height: 8),
-                    _buildAbAndSplitRow(p),
                     _buildHeadroomBanner(p),
-                    const SizedBox(height: 8),
-                    EqCurveWidget(controller: _dsp, height: 220),
-                    const SizedBox(height: 6),
-                    _buildCurveToolbar(p, mode),
+                    _buildUnifiedCurveCard(p, mode, curveHeight: 224),
                   ],
                 ),
               ),
               Expanded(
                 flex: 6,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(6, 4, 12, 20),
+                  padding: const EdgeInsets.fromLTRB(6, 2, 12, 20),
                   children: [
                     _buildFaderOrParametricConsole(p, mode),
                   ],
@@ -488,16 +719,13 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
         }
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 24),
           children: [
             _buildConsoleSwitcherStrip(p, mode),
             const SizedBox(height: 8),
-            _buildAbAndSplitRow(p),
             _buildHeadroomBanner(p),
+            _buildUnifiedCurveCard(p, mode, curveHeight: 162),
             const SizedBox(height: 8),
-            EqCurveWidget(controller: _dsp, height: 185),
-            const SizedBox(height: 6),
-            _buildCurveToolbar(p, mode),
             _buildFaderOrParametricConsole(p, mode),
           ],
         );
@@ -506,230 +734,377 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   }
 
   Widget _buildConsoleSwitcherStrip(StudioPalette p, EqConsoleMode mode) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: p.cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.borderLine),
-      ),
-      child: Row(
-        children: EqConsoleMode.values.map((m) {
-          final active = mode == m;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => _dsp.setConsoleMode(m),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: active ? p.cyanAccent : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      m.label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: active ? (p.isDark ? p.bgCanvas : Colors.white) : p.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+    return _StudioPillBar<EqConsoleMode>(
+      palette: p,
+      value: mode,
+      onChanged: (m) {
+        HapticFeedback.selectionClick();
+        _dsp.setConsoleMode(m);
+        if (m == EqConsoleMode.band31) {
+          final sel = _dsp.selectedBand;
+          if (sel != null) {
+            _activeEqGroup = EqBandGroupMeta.forFreq(sel.freq);
+            _lastSelectedByGroup[_activeEqGroup] = sel.id;
+          }
+        }
+      },
+      items: EqConsoleMode.values
+          .map(
+            (m) => _PillItem(
+              value: m,
+              label: m.label,
+              accent: p.cyanAccent,
             ),
-          );
-        }).toList(),
-      ),
+          )
+          .toList(),
     );
   }
 
-  Widget _buildAbAndSplitRow(StudioPalette p) {
+  Widget _buildUnifiedCurveCard(StudioPalette p, EqConsoleMode mode, {required double curveHeight}) {
+    final peak = _dsp.computeEstimatedPeakDb();
+    final peakColor =
+        _dsp.hasClippingRisk ? p.coralPeak : (_dsp.hasHeavyLimitingRisk ? p.amberWarn : p.textMuted);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: p.cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.borderLine),
-      ),
+      decoration: p.cardDecoration(elevated: true, radius: 18),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              Text('A/B', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.textMuted)),
-              for (final slot in ['A', 'B'])
-                ChoiceChip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text(
-                    slot,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: _dsp.activeSlot == slot ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                    ),
-                  ),
-                  selected: _dsp.activeSlot == slot,
-                  selectedColor: p.cyanAccent,
-                  backgroundColor: p.bgCanvas,
-                  side: BorderSide(color: p.borderLine),
-                  onSelected: (_) => _dsp.switchToSlot(slot),
-                ),
-              TextButton(
-                onPressed: () {
-                  final target = _dsp.activeSlot == 'A' ? 'B' : 'A';
-                  _dsp.storeSlot(target);
-                  _showSnack('Copied current tuning to Slot $target');
-                },
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text('Copy->${_dsp.activeSlot == 'A' ? 'B' : 'A'}', style: TextStyle(fontSize: 11, color: p.skyAccent)),
-              ),
-              FilterChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(
-                  'L/R',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: _dsp.channelSplitMode ? (p.isDark ? p.bgCanvas : Colors.white) : p.textMuted,
-                  ),
-                ),
-                selected: _dsp.channelSplitMode,
-                selectedColor: p.indigoAccent,
-                backgroundColor: p.bgCanvas,
-                side: BorderSide(color: p.borderLine),
-                onSelected: (v) => _dsp.setChannelSplitMode(v),
-              ),
-              Text(
-                'Peak ${_dsp.computeEstimatedPeakDb() >= 0 ? '+' : ''}${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB',
-                style: studioMonoStyle(
-                  fontSize: 10.5,
-                  color: _dsp.hasClippingRisk ? p.coralPeak : (_dsp.hasHeavyLimitingRisk ? p.amberWarn : p.textMuted),
-                ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                tooltip: 'Undo (up to 25 steps)',
-                icon: Icon(Icons.undo_rounded, size: 17, color: _dsp.canUndo ? p.cyanAccent : p.textMuted.withValues(alpha: 0.45)),
-                onPressed: _dsp.canUndo ? () => _dsp.undo() : null,
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                tooltip: 'Redo',
-                icon: Icon(Icons.redo_rounded, size: 17, color: _dsp.canRedo ? p.cyanAccent : p.textMuted.withValues(alpha: 0.45)),
-                onPressed: _dsp.canRedo ? () => _dsp.redo() : null,
-              ),
-              if (_dsp.postEqEnabled || _dsp.postEqBands.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: _dsp.postEqEnabled ? p.emeraldOk.withValues(alpha: 0.14) : p.bgCanvas,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _dsp.postEqEnabled ? p.emeraldOk : p.borderLine),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      GestureDetector(
-                        onTap: () => _dsp.setPostEqEnabled(!_dsp.postEqEnabled),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.layers_rounded, size: 13, color: _dsp.postEqEnabled ? p.emeraldOk : p.textMuted),
-                            const SizedBox(width: 4),
-                            Text(
-                              'PostEQ: ${_dsp.postEqName.isNotEmpty ? _dsp.postEqName : "Active"}${_dsp.postEqEnabled ? "" : " (Off)"}',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: _dsp.postEqEnabled ? p.emeraldOk : p.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      GestureDetector(
-                        onTap: _dsp.clearPostEqLayer,
-                        child: Icon(Icons.close_rounded, size: 13, color: p.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          if (_dsp.channelSplitMode) ...[
-            const SizedBox(height: 6),
-            Wrap(
+          // Top compact studio control strip
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 6, 4),
+            child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
               spacing: 6,
               runSpacing: 6,
               children: [
-                Text('Channel:', style: TextStyle(fontSize: 11, color: p.textMuted)),
-                for (final ch in ['L', 'R'])
-                  ChoiceChip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(
-                      ch == 'L' ? 'Left (L)' : 'Right (R)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: _dsp.editingChannel == ch ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Compact A/B segmented toggle
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: p.bgCanvas,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: p.borderLine),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final slot in const ['A', 'B'])
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                _dsp.switchToSlot(slot);
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 140),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: _dsp.activeSlot == slot ? p.cyanAccent : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  slot,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: _dsp.activeSlot == slot ? p.onAccent : p.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    selected: _dsp.editingChannel == ch,
-                    selectedColor: ch == 'L' ? p.cyanAccent : p.indigoAccent,
-                    backgroundColor: p.bgCanvas,
-                    side: BorderSide(color: p.borderLine),
-                    onSelected: (_) => _dsp.setEditingChannel(ch),
-                  ),
-                Text(
-                  _dsp.hasDynamicsProcessing ? 'Independent L/R DSP' : 'Legacy EQ linked',
-                  style: TextStyle(fontSize: 10, color: _dsp.hasDynamicsProcessing ? p.emeraldOk : p.amberWarn),
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Copy current tuning to Slot ${_dsp.activeSlot == 'A' ? 'B' : 'A'}',
+                      child: InkWell(
+                        onTap: () {
+                          final target = _dsp.activeSlot == 'A' ? 'B' : 'A';
+                          _dsp.storeSlot(target);
+                          _showSnack('Copied current tuning to Slot $target');
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.content_copy_rounded, size: 12, color: p.skyAccent),
+                              const SizedBox(width: 3),
+                              Text(
+                                _dsp.activeSlot == 'A' ? '→B' : '→A',
+                                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: p.skyAccent),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    // Compact L/R Split toggle pill
+                    GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _dsp.setChannelSplitMode(!_dsp.channelSplitMode);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: _dsp.channelSplitMode ? p.indigoAccent : p.bgCanvas,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: _dsp.channelSplitMode ? p.indigoAccent : p.borderLine,
+                          ),
+                        ),
+                        child: Text(
+                          'L/R',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: _dsp.channelSplitMode ? p.onAccent : p.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: (_dsp.hasClippingRisk || _dsp.hasHeavyLimitingRisk)
+                            ? peakColor.withValues(alpha: 0.14)
+                            : p.bgCanvas,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: (_dsp.hasClippingRisk || _dsp.hasHeavyLimitingRisk)
+                              ? peakColor.withValues(alpha: 0.45)
+                              : p.borderLine,
+                        ),
+                      ),
+                      child: Text(
+                        '${peak >= 0 ? '+' : ''}${peak.toStringAsFixed(1)} dB',
+                        style: studioMonoStyle(fontSize: 10.5, color: peakColor),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      tooltip: 'Undo (up to 25 steps)',
+                      icon: Icon(
+                        Icons.undo_rounded,
+                        size: 18,
+                        color: _dsp.canUndo ? p.cyanAccent : p.textMuted.withValues(alpha: 0.35),
+                      ),
+                      onPressed: _dsp.canUndo ? () => _dsp.undo() : null,
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      tooltip: 'Redo',
+                      icon: Icon(
+                        Icons.redo_rounded,
+                        size: 18,
+                        color: _dsp.canRedo ? p.cyanAccent : p.textMuted.withValues(alpha: 0.35),
+                      ),
+                      onPressed: _dsp.canRedo ? () => _dsp.redo() : null,
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-          if (_dsp.soloBandId != null) ...[
-            const SizedBox(height: 6),
-            InkWell(
-              onTap: () => _dsp.toggleSoloBand(_dsp.soloBandId!),
+          ),
+
+          // Conditional L/R selector strip
+          if (_dsp.channelSplitMode)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _StudioPillBar<String>(
+                      palette: p,
+                      compact: true,
+                      value: _dsp.editingChannel,
+                      onChanged: (ch) => _dsp.setEditingChannel(ch),
+                      items: [
+                        _PillItem(value: 'L', label: 'Left (L)', accent: p.cyanAccent),
+                        _PillItem(value: 'R', label: 'Right (R)', accent: p.indigoAccent),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _dsp.hasDynamicsProcessing ? 'Independent' : 'Linked',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: _dsp.hasDynamicsProcessing ? p.emeraldOk : p.amberWarn,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // Interactive EQ Curve
+          EqCurveWidget(
+            controller: _dsp,
+            height: curveHeight,
+            embedded: true,
+            activeBandGroup: mode == EqConsoleMode.band31 ? _activeEqGroup : null,
+            onBandGroupChanged: (g) => _selectEqGroup(g, syncSelection: false),
+          ),
+
+          // Bottom compact utility & legend row
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 5, 6, 6),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: p.borderLine.withValues(alpha: 0.65))),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _legendDot(p.cyanAccent, mode == EqConsoleMode.custom ? 'Drag nodes • 2x tap add' : 'Drag curve • Hold to solo', p),
+                        if (_dsp.postEqEnabled && _dsp.postEqBands.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          _legendDot(p.emeraldOk, 'PostEQ', p),
+                        ],
+                        if (_dsp.hasGhostSlotCurve) ...[
+                          const SizedBox(width: 8),
+                          _legendDot(p.textMuted, 'Slot ${_dsp.activeSlot == 'A' ? 'B' : 'A'}', p),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (mode == EqConsoleMode.custom)
+                  TextButton.icon(
+                    onPressed: () => _dsp.addBand(),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: Icon(Icons.add_rounded, size: 15, color: p.cyanAccent),
+                    label: Text('Add', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.cyanAccent)),
+                  ),
+                TextButton(
+                  onPressed: () async {
+                    if (!_dsp.hasActiveConsoleEdits) {
+                      _dsp.resetActiveConsoleFlat();
+                      return;
+                    }
+                    final ok = await _confirmAction(
+                      title: 'Flatten ${mode.label}?',
+                      message: 'Reset all gains in ${mode.label} to 0.0 dB?',
+                      confirmLabel: 'Flatten',
+                    );
+                    if (ok) _dsp.resetActiveConsoleFlat();
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text('Flat', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.skyAccent)),
+                ),
+              ],
+            ),
+          ),
+
+          // PostEQ Layer Pill (only when actual correction bands are loaded)
+          if (_dsp.postEqBands.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: p.amberWarn.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: p.amberWarn.withValues(alpha: 0.5)),
+                  color: _dsp.postEqEnabled ? p.emeraldOk.withValues(alpha: 0.12) : p.bgCanvas,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _dsp.postEqEnabled ? p.emeraldOk.withValues(alpha: 0.5) : p.borderLine),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.hearing_rounded, size: 14, color: p.amberWarn),
+                    Icon(Icons.layers_rounded, size: 14, color: _dsp.postEqEnabled ? p.emeraldOk : p.textMuted),
                     const SizedBox(width: 6),
-                    Text(
-                      'SOLO AUDITION ACTIVE • Tap here to restore full mix',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.textPrimary),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _dsp.setPostEqEnabled(!_dsp.postEqEnabled),
+                        child: Text(
+                          'PostEQ: ${(_dsp.postEqName.isNotEmpty && _dsp.postEqName != "None") ? _dsp.postEqName : "Headphone EQ"}${_dsp.postEqEnabled ? "" : " (Off)"}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _dsp.postEqEnabled ? p.emeraldOk : p.textMuted,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _dsp.clearPostEqLayer,
+                      child: Icon(Icons.close_rounded, size: 15, color: p.textMuted),
                     ),
                   ],
                 ),
               ),
             ),
-          ],
+
+          // Solo active banner
+          if (_dsp.soloBandId != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: InkWell(
+                onTap: () => _dsp.toggleSoloBand(_dsp.soloBandId!),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: p.amberWarn.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: p.amberWarn.withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.hearing_rounded, size: 14, color: p.amberWarn),
+                      const SizedBox(width: 6),
+                      Text(
+                        'SOLO ACTIVE • Tap to restore full mix',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.textPrimary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
+    );
+  }
+
+  Widget _legendDot(Color color, String label, StudioPalette p) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 4),
+        Text(label, style: TextStyle(fontSize: 10.2, fontWeight: FontWeight.w600, color: p.textMuted)),
+      ],
     );
   }
 
@@ -738,37 +1113,27 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     final isClip = _dsp.hasClippingRisk;
     final badgeColor = isClip ? p.coralPeak : p.amberWarn;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: badgeColor.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: badgeColor.withValues(alpha: 0.45)),
-        ),
-        child: Row(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _inlineStatusBanner(
+        icon: Icons.warning_amber_rounded,
+        color: badgeColor,
+        text: isClip
+            ? 'Clipping risk (+${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB, Limiter OFF)'
+            : 'Heavy limiting (+${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB peak)',
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.warning_amber_rounded, size: 16, color: badgeColor),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isClip
-                    ? 'Clipping risk (+${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB peak, Limiter OFF)'
-                    : 'Heavy limiting risk (+${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB peak)',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.textPrimary),
-              ),
-            ),
             TextButton(
               onPressed: () {
                 _dsp.autoCompensatePreamp();
                 _showSnack('Preamp compensated for headroom');
               },
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: Text('Auto Preamp', style: TextStyle(fontSize: 11, color: p.cyanAccent, fontWeight: FontWeight.w800)),
+              child: Text('Fix', style: TextStyle(fontSize: 11, color: p.cyanAccent, fontWeight: FontWeight.w800)),
             ),
             if (isClip)
               TextButton(
@@ -777,7 +1142,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   _showSnack('Safety Limiter enabled');
                 },
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -789,185 +1154,265 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     );
   }
 
-  Widget _buildCurveToolbar(StudioPalette p, EqConsoleMode mode) {
-    final bands = _dsp.parametricBands;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Flexible(
-          child: Text(
-            mode == EqConsoleMode.custom
-                ? 'Custom (${bands.length}/20) • Double-tap add • Hold node to solo'
-                : '${mode.label}${_dsp.channelSplitMode ? " (${_dsp.editingChannel})" : ""} • Slide smooth • Hold node to solo',
-            style: TextStyle(fontSize: 11, color: p.textMuted),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (mode == EqConsoleMode.custom)
-              TextButton.icon(
-                onPressed: () => _dsp.addBand(),
-                icon: Icon(Icons.add, size: 16, color: p.cyanAccent),
-                label: Text('Add Band', style: TextStyle(fontSize: 12, color: p.cyanAccent)),
-              ),
-            TextButton(
-              onPressed: () async {
-                if (!_dsp.hasActiveConsoleEdits) {
-                  _dsp.resetActiveConsoleFlat();
-                  return;
-                }
-                final ok = await _confirmAction(
-                  title: 'Flatten ${mode.label}?',
-                  message: 'Reset all gains in ${mode.label} to 0.0 dB?',
-                  confirmLabel: 'Flatten',
-                );
-                if (ok) _dsp.resetActiveConsoleFlat();
-              },
-              child: Text('Flat', style: TextStyle(fontSize: 12, color: p.skyAccent)),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
   Widget _buildFaderOrParametricConsole(StudioPalette p, EqConsoleMode mode) {
-    final bands = _dsp.parametricBands;
+    final allBands = _dsp.parametricBands;
+    final is31Band = mode == EqConsoleMode.band31;
+    final visibleBands = is31Band
+        ? allBands.where((b) => _activeEqGroup.containsFreq(b.freq)).toList()
+        : allBands;
     final selected = _dsp.selectedBand;
+    final activeAccent = is31Band ? _activeEqGroup.accentColor(p) : p.cyanAccent;
+
     final gainEditable = selected != null &&
         (selected.type == 'peaking' || selected.type == 'lowshelf' || selected.type == 'highshelf');
 
     if (mode != EqConsoleMode.custom) {
-      return _studioCard(
-        child: Column(
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final faderWidth = math.max(40.0, constraints.maxWidth / bands.length);
-                return SizedBox(
-                  height: 240,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: bands.map((b) {
-                        final isSel = selected?.id == b.id;
-                        return Container(
-                          width: faderWidth,
-                          decoration: BoxDecoration(
-                            color: isSel ? p.cyanAccent.withValues(alpha: 0.08) : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Column(
-                            children: [
-                              GestureDetector(
-                                onTap: () => _openExactBandGainDialog(b),
-                                child: Text(
-                                  '${b.gain > 0 ? '+' : ''}${b.gain.toStringAsFixed(1)}',
-                                  style: studioMonoStyle(
-                                    fontSize: 10,
-                                    color: b.gain.abs() > 0.05 ? p.cyanAccent : p.textMuted,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Expanded(
-                                child: PrecisionVerticalFader(
-                                  value: b.gain,
-                                  min: -24.0,
-                                  max: 24.0,
-                                  step: 0.1,
-                                  defaultValue: 0.0,
-                                  selected: isSel,
-                                  activeColor: p.cyanAccent,
-                                  semanticsLabel: '${_formatFreq(b.freq)} Hz EQ Band',
-                                  onSelect: () => _dsp.selectBand(b.id),
-                                  onChanged: (val) => _dsp.updateBand(b.id, gain: val),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _formatFreq(b.freq),
-                                style: studioMonoStyle(
-                                  fontSize: 10,
-                                  fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-                                  color: isSel ? p.textPrimary : p.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── 31-BAND PRIMARY PILL NAVIGATION (BASS / MIDS / HIGHS) ──
+          if (is31Band) ...[
+            _StudioPillBar<EqBandGroup>(
+              palette: p,
+              value: _activeEqGroup,
+              onChanged: (g) {
+                HapticFeedback.selectionClick();
+                _selectEqGroup(g);
               },
+              items: EqBandGroup.values
+                  .map(
+                    (g) => _PillItem(
+                      value: g,
+                      label: g.label,
+                      subtitle: g.shortRangeLabel,
+                      accent: g.accentColor(p),
+                      hasBadgeDot: _groupHasEdits(g),
+                    ),
+                  )
+                  .toList(),
             ),
-            if (selected != null) ...[
-              Divider(height: 18, color: p.borderLine),
-              Row(
-                children: [
-                  Expanded(
-                    child: PrecisionHorizontalControl(
-                      label: 'Fine Tune • ${_formatFreq(selected.freq)}Hz',
-                      valueText: '${selected.gain > 0 ? '+' : ''}${selected.gain.toStringAsFixed(1)} dB',
-                      value: selected.gain,
-                      min: -24.0,
-                      max: 24.0,
-                      step: 0.1,
-                      defaultValue: 0.0,
-                      activeColor: p.cyanAccent,
-                      onChanged: (val) => _dsp.updateBand(selected.id, gain: val),
+            const SizedBox(height: 8),
+          ],
+
+          _studioCard(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (is31Band) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 2, 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(color: activeAccent, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            '${_activeEqGroup.label} • ${_activeEqGroup.rangeLabel} (${visibleBands.length} bands)',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.textPrimary),
+                          ),
+                        ),
+                        if (_groupHasEdits(_activeEqGroup))
+                          TextButton(
+                            onPressed: () => _resetBandGroupFlat(_activeEqGroup),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(
+                              'Reset ${_activeEqGroup.label}',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: activeAccent),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    tooltip: 'Solo ${_formatFreq(selected.freq)}Hz band',
-                    icon: Icon(
-                      Icons.hearing_rounded,
-                      color: _dsp.soloBandId == selected.id ? p.amberWarn : p.textMuted,
-                    ),
-                    onPressed: () => _dsp.toggleSoloBand(selected.id),
                   ),
                 ],
-              ),
-            ],
-          ],
-        ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: child,
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey('${mode.key}_${is31Band ? _activeEqGroup.name : 'all'}'),
+                    child: _buildFaderDeckWithDbScale(
+                      p: p,
+                      bands: visibleBands,
+                      selected: selected,
+                      activeAccent: activeAccent,
+                      minFaderWidth: is31Band ? 42.0 : (visibleBands.length >= 12 ? 40.0 : 38.0),
+                    ),
+                  ),
+                ),
+                if (selected != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(color: p.borderLine),
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: PrecisionHorizontalControl(
+                          label: 'Fine Tune • ${formatEqFreq(selected.freq)} Hz',
+                          valueText: '${selected.gain > 0 ? '+' : ''}${selected.gain.toStringAsFixed(1)} dB',
+                          value: selected.gain,
+                          min: -24.0,
+                          max: 24.0,
+                          step: 0.1,
+                          defaultValue: 0.0,
+                          activeColor: activeAccent,
+                          onChanged: (val) => _dsp.updateBand(selected.id, gain: val),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: 'Solo ${formatEqFreq(selected.freq)} Hz band',
+                        child: InkWell(
+                          onTap: () => _dsp.toggleSoloBand(selected.id),
+                          borderRadius: BorderRadius.circular(12),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: _dsp.soloBandId == selected.id
+                                  ? p.amberWarn.withValues(alpha: 0.18)
+                                  : p.bgCanvas,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: _dsp.soloBandId == selected.id ? p.amberWarn : p.borderLine,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.hearing_rounded,
+                                  size: 18,
+                                  color: _dsp.soloBandId == selected.id ? p.amberWarn : p.textMuted,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Solo',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: _dsp.soloBandId == selected.id ? p.amberWarn : p.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       );
     }
 
+    // ── CUSTOM PARAMETRIC CONSOLE ────────────────────────────────────────────
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: bands.asMap().entries.map((entry) {
-              final i = entry.key;
-              final b = entry.value;
-              final isSel = selected?.id == b.id;
-              return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  selected: isSel,
-                  selectedColor: p.cyanAccent,
-                  backgroundColor: p.cardBg,
-                  side: BorderSide(color: _dsp.soloBandId == b.id ? p.amberWarn : (isSel ? p.cyanAccent : p.borderLine)),
-                  label: Text(
-                    '#${i + 1} ${_formatFreq(b.freq)} (${b.gain > 0 ? '+' : ''}${b.gain.toStringAsFixed(1)})',
-                    style: studioMonoStyle(
-                      fontSize: 11,
-                      color: isSel ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                      decoration: b.enabled ? null : TextDecoration.lineThrough,
+            children: [
+              ...allBands.map((b) {
+                final isSel = selected?.id == b.id;
+                final tag = _shortFilterTag(b.type);
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _dsp.selectBand(b.id);
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: isSel ? p.cyanAccent : p.cardBg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _dsp.soloBandId == b.id
+                              ? p.amberWarn
+                              : (isSel ? p.cyanAccent : p.borderLine),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: isSel
+                                  ? p.onAccent.withValues(alpha: 0.18)
+                                  : p.bgCanvas,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              tag,
+                              style: studioMonoStyle(
+                                fontSize: 9,
+                                color: isSel ? p.onAccent : p.skyAccent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${formatEqFreq(b.freq)} (${b.gain > 0 ? '+' : ''}${b.gain.toStringAsFixed(1)})',
+                            style: studioMonoStyle(
+                              fontSize: 10.8,
+                              color: isSel ? p.onAccent : p.textPrimary,
+                              decoration: b.enabled ? null : TextDecoration.lineThrough,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  onSelected: (_) => _dsp.selectBand(b.id),
+                );
+              }),
+              if (allBands.length < 20)
+                InkWell(
+                  onTap: () => _dsp.addBand(),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: p.cyanAccent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: p.cyanAccent.withValues(alpha: 0.45)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_rounded, size: 15, color: p.cyanAccent),
+                        const SizedBox(width: 3),
+                        Text(
+                          'Band',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.cyanAccent),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              );
-            }).toList(),
+            ],
           ),
         ),
         const SizedBox(height: 10),
@@ -976,60 +1421,94 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    DropdownButton<String>(
-                      value: selected.type,
-                      dropdownColor: p.cardBgHi,
-                      underline: const SizedBox.shrink(),
-                      items: kFilterTypes
-                          .map((t) => DropdownMenuItem(
-                                value: t,
-                                child: Text(t.toUpperCase(), style: TextStyle(fontSize: 12, color: p.textPrimary, fontWeight: FontWeight.w700)),
-                              ))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) _dsp.updateBand(selected.id, type: v);
-                      },
-                    ),
-                    const Spacer(),
-                    FilterChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(
-                        'Solo',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _dsp.soloBandId == selected.id ? (p.isDark ? p.bgCanvas : Colors.white) : p.textMuted,
-                        ),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        'FILTER (${allBands.length}/20)',
+                        style: p.sectionLabelStyle,
                       ),
-                      selected: _dsp.soloBandId == selected.id,
-                      selectedColor: p.amberWarn,
-                      onSelected: (_) => _dsp.toggleSoloBand(selected.id),
-                    ),
-                    const SizedBox(width: 6),
-                    FilterChip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(
-                        selected.enabled ? 'On' : 'Off',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: selected.enabled ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FilterChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              'Solo',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _dsp.soloBandId == selected.id ? p.onAccent : p.textMuted,
+                              ),
+                            ),
+                            selected: _dsp.soloBandId == selected.id,
+                            selectedColor: p.amberWarn,
+                            backgroundColor: p.bgCanvas,
+                            side: BorderSide(color: p.borderLine),
+                            onSelected: (_) => _dsp.toggleSoloBand(selected.id),
+                          ),
+                          const SizedBox(width: 6),
+                          FilterChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              selected.enabled ? 'On' : 'Off',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: selected.enabled ? p.onAccent : p.textPrimary,
+                              ),
+                            ),
+                            selected: selected.enabled,
+                            selectedColor: p.cyanAccent,
+                            backgroundColor: p.bgCanvas,
+                            side: BorderSide(color: p.borderLine),
+                            onSelected: (v) => _dsp.updateBand(selected.id, enabled: v),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _dsp.removeBand(selected.id),
+                            icon: Icon(Icons.delete_outline_rounded, color: p.coralPeak, size: 20),
+                            tooltip: 'Delete Band',
+                          ),
+                        ],
                       ),
-                      selected: selected.enabled,
-                      selectedColor: p.cyanAccent,
-                      onSelected: (v) => _dsp.updateBand(selected.id, enabled: v),
-                    ),
-                    IconButton(
-                      onPressed: () => _dsp.removeBand(selected.id),
-                      icon: Icon(Icons.delete_outline, color: p.coralPeak, size: 20),
-                      tooltip: 'Delete Band',
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 6),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: kFilterTypes.map((t) {
+                      final active = selected.type == t;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            _filterDisplayName(t),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: active ? p.onAccent : p.textPrimary,
+                            ),
+                          ),
+                          selected: active,
+                          selectedColor: p.skyAccent,
+                          backgroundColor: p.bgCanvas,
+                          side: BorderSide(color: active ? p.skyAccent : p.borderLine),
+                          onSelected: (_) => _dsp.updateBand(selected.id, type: t),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 PrecisionHorizontalControl(
                   label: 'Frequency',
                   valueText: '${selected.freq.round()} Hz',
@@ -1043,10 +1522,12 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   displayToNormalized: _freqToLog,
                   onChanged: (t) => _dsp.updateBand(selected.id, freq: _logToFreq(t)),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 PrecisionHorizontalControl(
                   label: 'Gain',
-                  valueText: gainEditable ? '${selected.gain > 0 ? '+' : ''}${selected.gain.toStringAsFixed(1)} dB' : 'N/A',
+                  valueText: gainEditable
+                      ? '${selected.gain > 0 ? '+' : ''}${selected.gain.toStringAsFixed(1)} dB'
+                      : 'N/A',
                   value: selected.gain,
                   min: -24.0,
                   max: 24.0,
@@ -1056,7 +1537,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   activeColor: p.cyanAccent,
                   onChanged: gainEditable ? (g) => _dsp.updateBand(selected.id, gain: g) : null,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 PrecisionHorizontalControl(
                   label: 'Q / Bandwidth',
                   valueText: selected.q.toStringAsFixed(2),
@@ -1077,29 +1558,187 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     );
   }
 
-  Future<void> _openExactBandGainDialog(ParametricFilter band) async {
-    final p = _p;
-    final ctrl = TextEditingController(text: band.gain.toStringAsFixed(1));
-    final entered = await showDialog<double>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.cardBgHi,
-        title: Text('Set ${_formatFreq(band.freq)} Hz Gain (dB)', style: TextStyle(fontSize: 15, color: p.textPrimary)),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-          style: studioMonoStyle(fontSize: 14, color: p.textPrimary, fontWeight: FontWeight.w500),
-          decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, double.tryParse(ctrl.text.trim())),
-            child: const Text('Apply'),
+  String _filterDisplayName(String t) => switch (t) {
+        'lowshelf' => 'Low Shelf',
+        'highshelf' => 'High Shelf',
+        'highpass' => 'High-Pass',
+        'lowpass' => 'Low-Pass',
+        'bandpass' => 'Bandpass',
+        'notch' => 'Notch',
+        _ => 'Peaking',
+      };
+
+  /// Renders a fader strip paired with a pinned left dB axis and right-edge scroll cue.
+  Widget _buildFaderDeckWithDbScale({
+    required StudioPalette p,
+    required List<ParametricFilter> bands,
+    required ParametricFilter? selected,
+    required Color activeAccent,
+    required double minFaderWidth,
+  }) {
+    const double scaleW = 28.0;
+    const double deckHeight = 208.0;
+    const double headerH = 24.0; // gain readout + gap
+    const double footerH = 20.0; // freq label + gap
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availW = math.max(120.0, constraints.maxWidth - scaleW);
+        final faderWidth = math.max(minFaderWidth, availW / math.max(1, bands.length));
+        final contentW = faderWidth * bands.length;
+        final overflows = contentW > availW + 2.0;
+
+        return SizedBox(
+          height: deckHeight,
+          child: Row(
+            children: [
+              // Pinned dB axis rail
+              SizedBox(
+                width: scaleW,
+                child: Column(
+                  children: [
+                    const SizedBox(height: headerH),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (final label in const ['+24', '+12', '0', '-12', '-24'])
+                              Text(
+                                label,
+                                style: studioMonoStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: label == '0' ? FontWeight.w800 : FontWeight.w500,
+                                  color: label == '0' ? p.textPrimary : p.textMuted.withValues(alpha: 0.72),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: footerH),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Scrollable fader strip with subtle edge cue when overflowing
+              Expanded(
+                child: Stack(
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: Row(
+                        children: bands.map((b) {
+                          final isSel = selected?.id == b.id;
+                          final isEdited = b.gain.abs() > 0.05;
+                          final freqLabel = formatEqFreq(b.freq);
+                          return Container(
+                            width: faderWidth,
+                            decoration: BoxDecoration(
+                              color: isSel ? activeAccent.withValues(alpha: 0.11) : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: isSel
+                                  ? Border.all(color: activeAccent.withValues(alpha: 0.35), width: 1)
+                                  : null,
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Column(
+                              children: [
+                                GestureDetector(
+                                  onTap: () => _openExactBandGainDialog(b),
+                                  child: SizedBox(
+                                    height: headerH - 4,
+                                    child: Center(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          '${b.gain > 0 ? '+' : ''}${b.gain.toStringAsFixed(1)}',
+                                          style: studioMonoStyle(
+                                            fontSize: 9.8,
+                                            fontWeight: isEdited ? FontWeight.w800 : FontWeight.w500,
+                                            color: isEdited ? activeAccent : p.textMuted,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: PrecisionVerticalFader(
+                                    value: b.gain,
+                                    min: -24.0,
+                                    max: 24.0,
+                                    step: 0.1,
+                                    defaultValue: 0.0,
+                                    selected: isSel,
+                                    activeColor: activeAccent,
+                                    semanticsLabel: '$freqLabel Hz EQ Band',
+                                    onSelect: () {
+                                      _lastSelectedByGroup[EqBandGroupMeta.forFreq(b.freq)] = b.id;
+                                      _dsp.selectBand(b.id);
+                                    },
+                                    onChanged: (val) => _dsp.updateBand(b.id, gain: val),
+                                  ),
+                                ),
+                                SizedBox(
+                                  height: footerH - 4,
+                                  child: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        freqLabel,
+                                        style: studioMonoStyle(
+                                          fontSize: 9.8,
+                                          fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                                          color: isSel ? p.textPrimary : p.textMuted,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    if (overflows)
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        right: 0,
+                        width: 18,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                colors: [p.cardBg.withValues(alpha: 0.0), p.cardBg.withValues(alpha: 0.92)],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openExactBandGainDialog(ParametricFilter band) async {
+    final entered = await showExactValueDialog(
+      context,
+      title: 'Set ${formatEqFreq(band.freq)} Hz Gain',
+      initialText: band.gain.toStringAsFixed(1),
+      suffix: 'dB',
     );
     if (entered != null) {
       _dsp.updateBand(band.id, gain: entered.clamp(-24.0, 24.0));
@@ -1111,50 +1750,75 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   Widget _buildBassAndBoostTab() {
     final p = _p;
     final boostPct = (100 + (_dsp.volumeBoostDb / 20.0) * 200).round();
-    final boostColor = _dsp.volumeBoostDb > 12.0 ? p.amberWarn : p.cyanAccent;
+    final boostColor = _dsp.volumeBoostDb > 15.0
+        ? p.coralPeak
+        : (_dsp.volumeBoostDb > 10.0 ? p.amberWarn : p.cyanAccent);
+    final boostFrac = (_dsp.volumeBoostDb / 20.0).clamp(0.0, 1.0);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [p.cardBgHi, p.cardBg],
-            ),
-            border: Border.all(color: boostColor.withValues(alpha: 0.4)),
-          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+          child: Text('POWER & LOW END', style: p.sectionLabelStyle),
+        ),
+        _studioCard(
+          elevated: true,
+          borderColor: boostColor.withValues(alpha: _dsp.volumeBoostDb > 0.2 ? 0.45 : 1.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  _iconBadge(Icons.volume_up_rounded, boostColor, p),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Output Volume Booster', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                        Text('Push speakers, earbuds & headphones beyond 100%', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                        Text('Output Volume Booster', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('Push speakers & headphones up to 300%', style: TextStyle(fontSize: 11, color: p.textMuted)),
                       ],
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: boostColor.withValues(alpha: 0.16),
+                      color: boostColor.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: boostColor.withValues(alpha: 0.5)),
+                      border: Border.all(color: boostColor.withValues(alpha: 0.45)),
                     ),
-                    child: Text(
-                      '$boostPct% (+${_dsp.volumeBoostDb.toStringAsFixed(1)} dB)',
-                      style: studioMonoStyle(fontSize: 12, fontWeight: FontWeight.w800, color: boostColor),
+                    child: Column(
+                      children: [
+                        Text('$boostPct%', style: studioMonoStyle(fontSize: 13.5, color: boostColor)),
+                        Text('+${_dsp.volumeBoostDb.toStringAsFixed(1)} dB', style: studioMonoStyle(fontSize: 9.5, color: p.textMuted)),
+                      ],
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              // Visual segmented boost bar
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  height: 6,
+                  child: Stack(
+                    children: [
+                      Container(color: p.sliderTrackBg),
+                      FractionallySizedBox(
+                        widthFactor: boostFrac,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [p.cyanAccent, boostColor],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 12),
               PrecisionHorizontalControl(
@@ -1169,28 +1833,52 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 onChanged: _dsp.setVolumeBoost,
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
+              Row(
                 children: [
-                  for (final preset in [(0.0, '100%'), (4.0, '140%'), (8.0, '180%'), (12.0, '220%'), (16.0, '260%'), (20.0, '300%')])
-                    ChoiceChip(
-                      label: Text(
-                        preset.$2,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: (_dsp.volumeBoostDb - preset.$1).abs() < 0.3
-                              ? (p.isDark ? p.bgCanvas : Colors.white)
-                              : p.textPrimary,
+                  for (final preset in const [
+                    (0.0, '100%'),
+                    (4.0, '140%'),
+                    (8.0, '180%'),
+                    (12.0, '220%'),
+                    (16.0, '260%'),
+                    (20.0, '300%'),
+                  ]) ...[
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _dsp.setVolumeBoost(preset.$1);
+                          },
+                          borderRadius: BorderRadius.circular(9),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            decoration: BoxDecoration(
+                              color: (_dsp.volumeBoostDb - preset.$1).abs() < 0.3 ? boostColor : p.bgCanvas,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: (_dsp.volumeBoostDb - preset.$1).abs() < 0.3 ? boostColor : p.borderLine,
+                              ),
+                            ),
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  preset.$2,
+                                  style: studioMonoStyle(
+                                    fontSize: 10.2,
+                                    color: (_dsp.volumeBoostDb - preset.$1).abs() < 0.3 ? p.onAccent : p.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      selected: (_dsp.volumeBoostDb - preset.$1).abs() < 0.3,
-                      selectedColor: boostColor,
-                      backgroundColor: p.bgCanvas,
-                      side: BorderSide(color: p.borderLine),
-                      onSelected: (_) => _dsp.setVolumeBoost(preset.$1),
                     ),
+                  ],
                 ],
               ),
             ],
@@ -1202,14 +1890,15 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  _iconBadge(Icons.speaker_group_rounded, p.skyAccent, p),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Bass Tuner Pro', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                        Text('Independent -24 dB to +24 dB low-end tuner', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                        Text('Bass Tuner Pro', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('Independent -24 dB to +24 dB low-end shaper', style: TextStyle(fontSize: 11, color: p.textMuted)),
                       ],
                     ),
                   ),
@@ -1219,7 +1908,18 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              _StudioPillBar<String>(
+                palette: p,
+                compact: true,
+                value: _dsp.bassShape,
+                onChanged: _dsp.bassEnabled ? (s) => _dsp.setBassTuner(shape: s) : null,
+                items: [
+                  _PillItem(value: 'shelf', label: 'Sub Shelf', accent: p.cyanAccent),
+                  _PillItem(value: 'punch', label: 'Punch Peak', accent: p.skyAccent),
+                ],
+              ),
+              const SizedBox(height: 12),
               PrecisionHorizontalControl(
                 label: 'Bass Gain',
                 valueText: '${_dsp.bassGainDb > 0 ? '+' : ''}${_dsp.bassGainDb.toStringAsFixed(1)} dB',
@@ -1258,54 +1958,18 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 activeColor: p.indigoAccent,
                 onChanged: (v) => _dsp.setBassTuner(q: v),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text('Bass Shape:', style: TextStyle(fontSize: 12, color: p.textMuted)),
-                  const SizedBox(width: 10),
-                  ChoiceChip(
-                    label: Text(
-                      'Sub Shelf',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: _dsp.bassShape == 'shelf' ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                      ),
-                    ),
-                    selected: _dsp.bassShape == 'shelf',
-                    selectedColor: p.cyanAccent,
-                    backgroundColor: p.bgCanvas,
-                    side: BorderSide(color: p.borderLine),
-                    onSelected: _dsp.bassEnabled ? (_) => _dsp.setBassTuner(shape: 'shelf') : null,
-                  ),
-                  const SizedBox(width: 6),
-                  ChoiceChip(
-                    label: Text(
-                      'Punch Peak',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: _dsp.bassShape == 'punch' ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                      ),
-                    ),
-                    selected: _dsp.bassShape == 'punch',
-                    selectedColor: p.cyanAccent,
-                    backgroundColor: p.bgCanvas,
-                    side: BorderSide(color: p.borderLine),
-                    onSelected: _dsp.bassEnabled ? (_) => _dsp.setBassTuner(shape: 'punch') : null,
-                  ),
-                ],
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Divider(color: p.borderLine),
               ),
-              Divider(height: 22, color: p.borderLine),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Sub-Rumble Guard (High-Pass)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textPrimary)),
-                        Text('Cuts subsonic mud so heavy bass stays clean and tight', style: TextStyle(fontSize: 10.5, color: p.textMuted)),
+                        Text('Cuts subsonic mud so heavy bass stays tight', style: TextStyle(fontSize: 11, color: p.textMuted)),
                       ],
                     ),
                   ),
@@ -1333,10 +1997,34 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Text('HEADROOM & SPACE', style: p.sectionLabelStyle),
+        ),
         _studioCard(
           child: Column(
             children: [
+              if (_dsp.hasClippingRisk || _dsp.hasHeavyLimitingRisk) ...[
+                _inlineStatusBanner(
+                  icon: Icons.warning_amber_rounded,
+                  color: _dsp.hasClippingRisk ? p.coralPeak : p.amberWarn,
+                  text: 'Peak ${_dsp.computeEstimatedPeakDb().toStringAsFixed(1)} dB • Lower preamp for headroom',
+                  trailing: TextButton(
+                    onPressed: () {
+                      _dsp.autoCompensatePreamp();
+                      _showSnack('Preamp compensated for headroom');
+                    },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text('Auto', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.cyanAccent)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               PrecisionHorizontalControl(
                 label: 'Preamp Headroom',
                 valueText: '${_dsp.preampDb > 0 ? '+' : ''}${_dsp.preampDb.toStringAsFixed(1)} dB',
@@ -1353,7 +2041,9 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 label: 'L / R Channel Balance',
                 valueText: _dsp.balance.abs() < 0.02
                     ? 'Center'
-                    : (_dsp.balance < 0 ? '${(_dsp.balance.abs() * 100).round()}% Left' : '${(_dsp.balance * 100).round()}% Right'),
+                    : (_dsp.balance < 0
+                        ? '${(_dsp.balance.abs() * 100).round()}% L'
+                        : '${(_dsp.balance * 100).round()}% R'),
                 value: _dsp.balance,
                 min: -1.0,
                 max: 1.0,
@@ -1371,14 +2061,15 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  _iconBadge(Icons.nights_stay_rounded, p.cyanAccent, p),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('ISO 226 Equal-Loudness Contour', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                        Text('Volume-reactive sub-bass & upper treble compensation', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                        Text('ISO 226 Equal-Loudness Contour', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('Volume-reactive sub-bass & treble compensation', style: TextStyle(fontSize: 11, color: p.textMuted)),
                       ],
                     ),
                   ),
@@ -1388,9 +2079,9 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
                   color: p.bgCanvas,
                   borderRadius: BorderRadius.circular(10),
@@ -1400,7 +2091,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Phone Media Volume: ${(_dsp.musicVolumeRatio * 100).round()}%',
+                      'Media Volume: ${(_dsp.musicVolumeRatio * 100).round()}%',
                       style: studioMonoStyle(fontSize: 11, color: p.textPrimary, fontWeight: FontWeight.w600),
                     ),
                     Text(
@@ -1418,15 +2109,16 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               PrecisionHorizontalControl(
                 label: 'Contour Strength',
                 valueText: '${(_dsp.equalLoudnessStrength * 100).round()}%',
-                value: _dsp.equalLoudnessStrength,
+                value: _dsp.equalLoudnessStrength.clamp(0.0, 1.0),
                 min: 0.0,
-                max: 1.5,
+                max: 1.0,
                 step: 0.05,
-                defaultValue: 0.8,
+                defaultValue: 0.7,
+                enabled: _dsp.equalLoudnessEnabled,
                 activeColor: p.cyanAccent,
                 onChanged: (v) => _dsp.setEqualLoudness(strength: v),
               ),
@@ -1439,6 +2131,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 max: 1.0,
                 step: 0.05,
                 defaultValue: 0.75,
+                enabled: _dsp.equalLoudnessEnabled,
                 activeColor: p.skyAccent,
                 onChanged: (v) => _dsp.setEqualLoudness(refRatio: v),
               ),
@@ -1451,17 +2144,18 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  _iconBadge(Icons.surround_sound_rounded, p.indigoAccent, p),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Hardware Virtualizer', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('Hardware Virtualizer', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
                         Text(
                           _dsp.hasVirtualizer
-                              ? 'Hardware stereo width stage available'
-                              : 'Waiting for active session or unsupported by device DSP',
+                              ? 'Hardware stereo stage ready'
+                              : 'Awaiting active session or unsupported DSP',
                           style: TextStyle(fontSize: 11, color: p.textMuted),
                         ),
                       ],
@@ -1473,7 +2167,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               PrecisionHorizontalControl(
                 label: 'Virtualizer Stage Width',
                 valueText: '${_dsp.virtualizerStrengthPct.round()}%',
@@ -1482,6 +2176,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 max: 100.0,
                 step: 5.0,
                 defaultValue: 35.0,
+                enabled: _dsp.virtualizerEnabled,
                 activeColor: p.indigoAccent,
                 onChanged: (v) => _dsp.setVirtualizer(strengthPct: v),
               ),
@@ -1496,29 +2191,42 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
 
   Widget _buildDynamicsTab() {
     final p = _p;
+    final limiterColor = _dsp.limiterEnabled ? p.emeraldOk : p.amberWarn;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+          child: Text('PROTECTION & COMPRESSION', style: p.sectionLabelStyle),
+        ),
         _studioCard(
+          elevated: true,
+          borderColor: limiterColor.withValues(alpha: 0.4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  _iconBadge(Icons.shield_rounded, limiterColor, p),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Safety Brickwall Limiter', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                        Text('Prevents clipping distortion; toggle OFF for raw un-limited gain', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                        Text(
+                          _dsp.limiterEnabled
+                              ? 'Protecting against digital clipping'
+                              : 'OFF — Raw un-limited output gain',
+                          style: TextStyle(fontSize: 11, color: _dsp.limiterEnabled ? p.textMuted : p.amberWarn),
+                        ),
                       ],
                     ),
                   ),
                   Switch(value: _dsp.limiterEnabled, onChanged: _dsp.setLimiterEnabled),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               PrecisionHorizontalControl(
                 label: 'Limiter Ceiling',
                 valueText: '${_dsp.limiterThresholdDb.toStringAsFixed(1)} dBFS',
@@ -1528,7 +2236,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 step: 0.5,
                 defaultValue: -1.0,
                 enabled: _dsp.limiterEnabled,
-                activeColor: p.cyanAccent,
+                activeColor: p.emeraldOk,
                 onChanged: _dsp.setLimiterThreshold,
               ),
             ],
@@ -1539,16 +2247,23 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
           child: Builder(
             builder: (context) {
               const bandLabels = ['Sub / Bass', 'Mids', 'Highs'];
+              final bandColors = [p.cyanAccent, p.skyAccent, p.indigoAccent];
               final idx = _selectedMbcBand.clamp(0, _dsp.mbcBands.length - 1);
               final band = _dsp.mbcBands[idx];
+              final activeColor = bandColors[idx];
               final lowMidMax = (_dsp.mbcBands[1].cutoffHz - 150.0).clamp(120.0, 2000.0);
               final midHighMin = (_dsp.mbcBands[0].cutoffHz + 150.0).clamp(300.0, 10000.0);
+
+              final xLow = _freqToLog(_dsp.mbcBands[0].cutoffHz);
+              final xHigh = _freqToLog(_dsp.mbcBands[1].cutoffHz);
+
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      _iconBadge(Icons.compress_rounded, p.skyAccent, p),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1556,7 +2271,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                             Text('3-Band Multiband Compressor', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
                             Text(
                               'X-Over: ${_dsp.mbcBands[0].cutoffHz.round()} Hz  |  ${_dsp.mbcBands[1].cutoffHz.round()} Hz',
-                              style: studioMonoStyle(fontSize: 11, color: p.textMuted),
+                              style: studioMonoStyle(fontSize: 10.5, color: p.textMuted),
                             ),
                           ],
                         ),
@@ -1564,34 +2279,76 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                       Switch(value: _dsp.mbcEnabled, onChanged: (v) => _dsp.setMbc(enabled: v)),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: List.generate(3, (i) {
-                      final selected = idx == i;
-                      return ChoiceChip(
-                        label: Text(
-                          bandLabels[i],
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: selected ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
+                  if (!_dsp.mbcEnabled) ...[
+                    const SizedBox(height: 8),
+                    _inlineStatusBanner(
+                      icon: Icons.info_outline_rounded,
+                      color: p.textMuted,
+                      text: 'MBC bypassed • Toggle ON above to hear compression',
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  // Visual crossover bar across 20 Hz - 20 kHz
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(5),
+                    child: SizedBox(
+                      height: 6,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: math.max(1, (xLow * 1000).round()),
+                            child: Container(
+                              color: p.cyanAccent.withValues(alpha: idx == 0 ? 1.0 : 0.28),
+                            ),
                           ),
-                        ),
-                        selected: selected,
-                        selectedColor: p.cyanAccent,
-                        backgroundColor: p.bgCanvas,
-                        side: BorderSide(color: p.borderLine),
-                        onSelected: (_) => setState(() => _selectedMbcBand = i),
-                      );
-                    }),
+                          const SizedBox(width: 2),
+                          Expanded(
+                            flex: math.max(1, ((xHigh - xLow) * 1000).round()),
+                            child: Container(
+                              color: p.skyAccent.withValues(alpha: idx == 1 ? 1.0 : 0.28),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Expanded(
+                            flex: math.max(1, ((1.0 - xHigh) * 1000).round()),
+                            child: Container(
+                              color: p.indigoAccent.withValues(alpha: idx == 2 ? 1.0 : 0.28),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 10),
+                  // Unified Pill Selector matching 31-Band EQ
+                  _StudioPillBar<int>(
+                    palette: p,
+                    value: idx,
+                    onChanged: (i) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedMbcBand = i);
+                    },
+                    items: List.generate(
+                      3,
+                      (i) => _PillItem(
+                        value: i,
+                        label: bandLabels[i],
+                        accent: bandColors[i],
+                        hasBadgeDot: _dsp.mbcEnabled && _dsp.mbcBands[i].enabled,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('${bandLabels[idx]} Band Active', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                      Expanded(
+                        child: Text(
+                          '${bandLabels[idx]} Band Active',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textPrimary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Switch(
                         value: band.enabled,
                         onChanged: (v) => _dsp.setMbcBand(idx, enabled: v),
@@ -1608,7 +2365,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                       max: lowMidMax,
                       step: 10.0,
                       defaultValue: 220.0,
-                      activeColor: p.indigoAccent,
+                      activeColor: activeColor,
                       onChanged: (v) => _dsp.setMbcBand(0, cutoffHz: v),
                     ),
                   ] else if (idx == 1) ...[
@@ -1621,7 +2378,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                       max: 12000.0,
                       step: 50.0,
                       defaultValue: 3200.0,
-                      activeColor: p.indigoAccent,
+                      activeColor: activeColor,
                       onChanged: (v) => _dsp.setMbcBand(1, cutoffHz: v),
                     ),
                   ] else ...[
@@ -1633,7 +2390,10 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                       ),
                     ),
                   ],
-                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
+                    child: Text('COMPRESSION', style: p.sectionLabelStyle),
+                  ),
                   PrecisionHorizontalControl(
                     label: 'Threshold',
                     valueText: '${band.thresholdDb.toStringAsFixed(1)} dB',
@@ -1654,7 +2414,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     max: 20.0,
                     step: 0.5,
                     defaultValue: 3.0,
-                    activeColor: p.cyanAccent,
+                    activeColor: activeColor,
                     onChanged: (v) => _dsp.setMbcBand(idx, ratio: v),
                   ),
                   const SizedBox(height: 6),
@@ -1669,7 +2429,10 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     activeColor: p.indigoAccent,
                     onChanged: (v) => _dsp.setMbcBand(idx, kneeDb: v),
                   ),
-                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
+                    child: Text('ENVELOPE TIMING', style: p.sectionLabelStyle),
+                  ),
                   PrecisionHorizontalControl(
                     label: 'Attack',
                     valueText: '${band.attackMs.round()} ms',
@@ -1678,7 +2441,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     max: 500.0,
                     step: 1.0,
                     defaultValue: 12.0,
-                    activeColor: p.cyanAccent,
+                    activeColor: activeColor,
                     onChanged: (v) => _dsp.setMbcBand(idx, attackMs: v),
                   ),
                   const SizedBox(height: 6),
@@ -1690,10 +2453,13 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     max: 1000.0,
                     step: 10.0,
                     defaultValue: 200.0,
-                    activeColor: p.cyanAccent,
+                    activeColor: activeColor,
                     onChanged: (v) => _dsp.setMbcBand(idx, releaseMs: v),
                   ),
-                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
+                    child: Text('NOISE GATE & EXPANDER', style: p.sectionLabelStyle),
+                  ),
                   PrecisionHorizontalControl(
                     label: 'Noise Gate',
                     valueText: '${band.noiseGateDb.toStringAsFixed(0)} dB',
@@ -1717,7 +2483,10 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     activeColor: p.amberWarn,
                     onChanged: (v) => _dsp.setMbcBand(idx, expanderRatio: v),
                   ),
-                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
+                    child: Text('BAND GAIN', style: p.sectionLabelStyle),
+                  ),
                   PrecisionHorizontalControl(
                     label: 'Pre-Gain',
                     valueText: '${band.preGainDb > 0 ? '+' : ''}${band.preGainDb.toStringAsFixed(1)} dB',
@@ -1746,7 +2515,11 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             },
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Text('AUDIO SESSIONS & ROUTING', style: p.sectionLabelStyle),
+        ),
         _studioCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1754,12 +2527,105 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  Text('Active Android Audio Sessions', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: p.bgCanvas,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: p.borderLine),
+                    ),
+                    child: Text(
+                      '${_dsp.activeSessions.length}',
+                      style: studioMonoStyle(fontSize: 10.5, color: _dsp.activeSessions.isNotEmpty ? p.emeraldOk : p.textMuted),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (_dsp.activeSessions.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: p.bgCanvas,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.borderLine),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.hourglass_empty_rounded, size: 16, color: p.textMuted),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Start DSP and play music in any app to attach live audio sessions.',
+                          style: TextStyle(fontSize: 11.5, color: p.textMuted),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ..._dsp.activeSessions.map((s) {
+                  final sc = s.controlLost ? p.coralPeak : (s.effectEnabled ? p.emeraldOk : p.amberWarn);
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: p.bgCanvas,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: sc.withValues(alpha: 0.38)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(width: 7, height: 7, decoration: BoxDecoration(color: sc, shape: BoxShape.circle)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.packageName,
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textPrimary),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                'Session #${s.sessionId} • ${s.engineType}',
+                                style: studioMonoStyle(fontSize: 10, color: p.textMuted, fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: sc.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            s.controlLost ? 'LOST' : (s.hasControl ? 'OWNED' : 'IDLE'),
+                            style: studioMonoStyle(fontSize: 9.5, color: sc),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Divider(color: p.borderLine),
+              ),
+              Row(
+                children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Experimental Session 0 Output Mix', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                        Text('Deprecated Android global mix fallback (OEM-dependent; Per-App sessions recommended)', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                        Text('Experimental Session 0 Output Mix', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text(
+                          'Deprecated Android global mix fallback (Per-App recommended)',
+                          style: TextStyle(fontSize: 11, color: p.textMuted),
+                        ),
                       ],
                     ),
                   ),
@@ -1780,26 +2646,9 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   ),
                 ],
               ),
-              Divider(height: 18, color: p.borderLine),
-              Text('Active Android Audio Sessions', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: p.textPrimary)),
               const SizedBox(height: 6),
-              if (_dsp.activeSessions.isEmpty)
-                Text('Service not running or waiting for an active audio session...', style: TextStyle(fontSize: 12, color: p.textMuted))
-              else
-                ..._dsp.activeSessions.map((s) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Text(
-                        '#${s.sessionId} • ${s.packageName} • ${s.engineType} • ${s.controlLost ? "CONTROL LOST" : (s.hasControl ? "Owned" : "Inactive")}',
-                        style: studioMonoStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: s.controlLost ? p.coralPeak : (s.effectEnabled ? p.emeraldOk : p.amberWarn),
-                        ),
-                      ),
-                    )),
-              const SizedBox(height: 8),
               Text(
-                'Tip: If Dolby Atmos, Mi Sound, or system spatial audio competes for priority, open System Audio Settings via the top-right gear button to disable double processing.',
+                'Tip: If Dolby Atmos, Mi Sound, or system spatial audio competes for priority, open System Audio Settings from the header menu.',
                 style: TextStyle(fontSize: 10.5, color: p.textMuted),
               ),
             ],
@@ -1809,7 +2658,70 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     );
   }
 
-  // ─── TAB 4: DEVICE-AWARE ROUTE PROFILES & AUDIO DIAGNOSTICS LAB ───────────
+  // ─── TAB 4: DEVICE-AWARE ROUTES & DIAGNOSTICS LAB ──────────────────────────
+
+  Widget _buildThemeSwatchRow(
+    StudioPalette p, {
+    bool closeSheetOnTap = false,
+    BuildContext? sheetContext,
+  }) {
+    return Row(
+      children: StudioThemeMode.values.map((m) {
+        final targetPalette = StudioPalette.forMode(m);
+        final sel = _dsp.themeMode == m;
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                _dsp.setThemeMode(m);
+                if (closeSheetOnTap && sheetContext != null) {
+                  Navigator.pop(sheetContext);
+                }
+              },
+              borderRadius: BorderRadius.circular(14),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                decoration: BoxDecoration(
+                  color: targetPalette.bgCanvas,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: sel ? p.cyanAccent : p.borderLine,
+                    width: sel ? 2.0 : 1.0,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(width: 10, height: 10, decoration: BoxDecoration(color: targetPalette.cyanAccent, shape: BoxShape.circle)),
+                        const SizedBox(width: 3),
+                        Container(width: 10, height: 10, decoration: BoxDecoration(color: targetPalette.skyAccent, shape: BoxShape.circle)),
+                        const SizedBox(width: 3),
+                        Container(width: 10, height: 10, decoration: BoxDecoration(color: targetPalette.cardBgHi, shape: BoxShape.circle, border: Border.all(color: targetPalette.borderLine))),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      m.label,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                        color: targetPalette.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
 
   Widget _buildRoutesAndLabTab() {
     final p = _p;
@@ -1826,36 +2738,19 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     }.toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+          child: Text('APPEARANCE & AUTOMATION', style: p.sectionLabelStyle),
+        ),
         _studioCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Studio Theme Appearance', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: StudioThemeMode.values.map((m) {
-                  final sel = _dsp.themeMode == m;
-                  return ChoiceChip(
-                    label: Text(
-                      m.label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: sel ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                      ),
-                    ),
-                    selected: sel,
-                    selectedColor: p.cyanAccent,
-                    backgroundColor: p.bgCanvas,
-                    side: BorderSide(color: p.borderLine),
-                    onSelected: (_) => _dsp.setThemeMode(m),
-                  );
-                }).toList(),
-              ),
+              const SizedBox(height: 10),
+              _buildThemeSwatchRow(p),
             ],
           ),
         ),
@@ -1867,117 +2762,116 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             children: [
               Row(
                 children: [
-                  Icon(Icons.route_rounded, size: 18, color: p.cyanAccent),
-                  const SizedBox(width: 8),
+                  _iconBadge(Icons.route_rounded, p.cyanAccent, p),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text('Device-Aware Route Profiles', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Device-Aware Route Profiles', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('Source: ${_dsp.activeProfileSource}', style: TextStyle(fontSize: 11, color: p.textMuted), overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: p.bgCanvas,
+                      color: p.cyanAccent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: p.cyanAccent.withValues(alpha: 0.35)),
                     ),
                     child: Text(
                       _dsp.routeLabel,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.cyanAccent),
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: p.cyanAccent),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Active source: ${_dsp.activeProfileSource} • Precedence: Manual Override > Device Name > Route > Fallback',
-                style: TextStyle(fontSize: 11, color: p.textMuted),
+              const SizedBox(height: 10),
+              // Visual priority chain
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final step in const ['Manual', 'Device', 'App', 'Route', 'Fallback']) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: p.bgCanvas,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: p.borderLine),
+                        ),
+                        child: Text(step, style: studioMonoStyle(fontSize: 9.5, color: p.textMuted, fontWeight: FontWeight.w600)),
+                      ),
+                      if (step != 'Fallback')
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Icon(Icons.chevron_right_rounded, size: 13, color: p.textMuted.withValues(alpha: 0.6)),
+                        ),
+                    ],
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               SwitchListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: Text('Auto-Switch Profile by Output Route', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.textPrimary)),
-                subtitle: Text('Uses public Android AudioDeviceInfo & product names (zero MAC addresses)', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                title: Text('Auto-Switch Profile by Output Route', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                subtitle: Text('Uses Android AudioDeviceInfo (no MAC addresses)', style: TextStyle(fontSize: 11, color: p.textMuted)),
                 value: _dsp.autoSwitchByRoute,
                 onChanged: _dsp.setAutoSwitchByRoute,
               ),
               SwitchListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: Text('Manual Override Lock', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.textPrimary)),
-                subtitle: Text('Pause route-triggered preset swaps while tweaking manually', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                title: Text('Manual Override Lock', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                subtitle: Text('Pause route swaps while tweaking manually', style: TextStyle(fontSize: 11, color: p.textMuted)),
                 value: _dsp.manualOverrideActive,
                 onChanged: _dsp.setManualOverride,
               ),
-              Divider(height: 16, color: p.borderLine),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Fallback Profile', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.textPrimary)),
-                  ),
-                  DropdownButton<String>(
-                    value: safeFallback,
-                    dropdownColor: p.cardBgHi,
-                    underline: const SizedBox.shrink(),
-                    items: availableNames
-                        .map((name) => DropdownMenuItem(
-                              value: name,
-                              child: Text(name, style: TextStyle(fontSize: 12, color: p.cyanAccent)),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) _dsp.setFallbackProfile(v);
-                    },
-                  ),
-                ],
+              Divider(height: 18, color: p.borderLine),
+              _styledDropdownRow(
+                p: p,
+                leading: Icons.shield_outlined,
+                label: 'Fallback Profile',
+                value: safeFallback,
+                accent: p.cyanAccent,
+                items: availableNames
+                    .map((name) => DropdownMenuItem(value: name, child: Text(name, overflow: TextOverflow.ellipsis)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) _dsp.setFallbackProfile(v);
+                },
               ),
               const SizedBox(height: 6),
               for (final cat in routes)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Text(
-                              kRouteCategoryLabels[cat] ?? cat,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: _dsp.routeCategory == cat ? FontWeight.w800 : FontWeight.w500,
-                                color: _dsp.routeCategory == cat ? p.cyanAccent : p.textPrimary,
-                              ),
-                            ),
-                            if (_dsp.routeCategory == cat) ...[
-                              const SizedBox(width: 6),
-                              Text('LIVE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: p.emeraldOk)),
-                            ],
-                          ],
-                        ),
+                Builder(
+                  builder: (context) {
+                    final rawBound = _dsp.routeBindings[cat];
+                    final safeBound = (rawBound != null && availableNames.contains(rawBound)) ? rawBound : '';
+                    final isLive = _dsp.routeCategory == cat;
+                    final catIcon = switch (cat) {
+                      'bluetooth' => Icons.bluetooth_audio_rounded,
+                      'wired' => Icons.headphones_rounded,
+                      'usb' => Icons.usb_rounded,
+                      _ => Icons.speaker_rounded,
+                    };
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: _styledDropdownRow(
+                        p: p,
+                        leading: catIcon,
+                        label: kRouteCategoryLabels[cat] ?? cat,
+                        badge: isLive ? 'LIVE' : null,
+                        value: safeBound,
+                        accent: isLive ? p.emeraldOk : p.textPrimary,
+                        items: [
+                          DropdownMenuItem(value: '', child: Text('Fallback', style: TextStyle(color: p.textMuted))),
+                          ...availableNames.map((name) => DropdownMenuItem(value: name, child: Text(name, overflow: TextOverflow.ellipsis))),
+                        ],
+                        onChanged: (v) => _dsp.setRouteBinding(cat, (v == null || v.isEmpty) ? null : v),
                       ),
-                      Builder(
-                        builder: (context) {
-                          final rawBound = _dsp.routeBindings[cat];
-                          final safeBound = (rawBound != null && availableNames.contains(rawBound)) ? rawBound : '';
-                          return DropdownButton<String>(
-                            value: safeBound,
-                            dropdownColor: p.cardBgHi,
-                            underline: const SizedBox.shrink(),
-                            items: [
-                              DropdownMenuItem(
-                                value: '',
-                                child: Text('Use Fallback', style: TextStyle(fontSize: 12, color: p.textMuted)),
-                              ),
-                              ...availableNames.map((name) => DropdownMenuItem(
-                                    value: name,
-                                    child: Text(name, style: TextStyle(fontSize: 12, color: p.textPrimary)),
-                                  )),
-                            ],
-                            onChanged: (v) => _dsp.setRouteBinding(cat, (v == null || v.isEmpty) ? null : v),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               Divider(height: 18, color: p.borderLine),
               Text('Specific Bluetooth / USB Device Profiles', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.textPrimary)),
@@ -1990,7 +2884,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   final safeBound = (rawBound != null && availableNames.contains(rawBound)) ? rawBound : '';
                   final isCurrent = devName == _dsp.routeProductKey;
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       children: [
                         Expanded(
@@ -2001,7 +2895,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                                   devName,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w500,
+                                    fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
                                     color: isCurrent ? p.emeraldOk : p.textPrimary,
                                   ),
                                   overflow: TextOverflow.ellipsis,
@@ -2009,30 +2903,37 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                               ),
                               if (isCurrent) ...[
                                 const SizedBox(width: 6),
-                                Text('ACTIVE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: p.emeraldOk)),
+                                Text('LIVE', style: studioMonoStyle(fontSize: 9, color: p.emeraldOk)),
                               ],
                             ],
                           ),
                         ),
-                        DropdownButton<String>(
-                          value: safeBound,
-                          dropdownColor: p.cardBgHi,
-                          underline: const SizedBox.shrink(),
-                          items: [
-                            DropdownMenuItem(
-                              value: '',
-                              child: Text('Use Route Binding', style: TextStyle(fontSize: 11.5, color: p.textMuted)),
-                            ),
-                            ...availableNames.map((name) => DropdownMenuItem(
-                                  value: name,
-                                  child: Text(name, style: TextStyle(fontSize: 11.5, color: p.textPrimary)),
-                                )),
-                          ],
-                          onChanged: (v) => _dsp.setDeviceBinding(devName, (v == null || v.isEmpty) ? null : v),
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 136,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: p.bgCanvas,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: p.borderLine),
+                          ),
+                          child: DropdownButton<String>(
+                            value: safeBound,
+                            isExpanded: true,
+                            dropdownColor: p.cardBgHi,
+                            isDense: true,
+                            underline: const SizedBox.shrink(),
+                            style: TextStyle(fontSize: 11.5, color: p.textPrimary),
+                            items: [
+                              DropdownMenuItem(value: '', child: Text('Route Default', style: TextStyle(fontSize: 11.5, color: p.textMuted), overflow: TextOverflow.ellipsis)),
+                              ...availableNames.map((name) => DropdownMenuItem(value: name, child: Text(name, style: const TextStyle(fontSize: 11.5), overflow: TextOverflow.ellipsis))),
+                            ],
+                            onChanged: (v) => _dsp.setDeviceBinding(devName, (v == null || v.isEmpty) ? null : v),
+                          ),
                         ),
                         if (!isCurrent)
                           IconButton(
-                            icon: Icon(Icons.close, size: 16, color: p.textMuted),
+                            icon: Icon(Icons.close_rounded, size: 16, color: p.textMuted),
                             tooltip: 'Remove device entry',
                             onPressed: () => _dsp.removeKnownProductName(devName),
                           ),
@@ -2068,111 +2969,118 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      _iconBadge(Icons.apps_rounded, p.skyAccent, p),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text('App-Aware Auto Profiles', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                            Text('Priority: Connected Device > Active App > Route > Fallback', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                            Text(
+                              _dsp.activeAppPackage.isEmpty
+                                  ? 'Waiting for media playback…'
+                                  : _dsp.activeAppPackage,
+                              style: studioMonoStyle(
+                                fontSize: 10.2,
+                                color: _dsp.activeAppPackage.isEmpty ? p.textMuted : p.emeraldOk,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ],
                         ),
                       ),
                       Switch(value: _dsp.autoSwitchByApp, onChanged: _dsp.setAutoSwitchByApp),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Active App: ${_dsp.activeAppPackage.isEmpty ? "Waiting for playback..." : _dsp.activeAppPackage}',
-                          style: studioMonoStyle(
-                            fontSize: 11,
-                            color: _dsp.activeAppPackage.isEmpty ? p.textMuted : p.emeraldOk,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _openAddAppPackageDialog,
-                        icon: Icon(Icons.add_rounded, size: 16, color: p.cyanAccent),
-                        label: Text('Add App', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.cyanAccent)),
-                      ),
-                    ],
-                  ),
+                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
-                    children: commonPlayers.map((item) {
-                      final pkg = item.$1;
-                      final alreadyListed = allApps.contains(pkg);
-                      return ActionChip(
+                    children: [
+                      ...commonPlayers.map((item) {
+                        final pkg = item.$1;
+                        final alreadyListed = allApps.contains(pkg);
+                        return ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          backgroundColor: alreadyListed ? p.cyanAccent.withValues(alpha: 0.14) : p.bgCanvas,
+                          side: BorderSide(color: alreadyListed ? p.cyanAccent.withValues(alpha: 0.6) : p.borderLine),
+                          label: Text(
+                            alreadyListed ? '${item.$2} ✓' : '+ ${item.$2}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: alreadyListed ? p.cyanAccent : p.textPrimary,
+                            ),
+                          ),
+                          onPressed: () {
+                            final fallbackPreset = presetNames.isNotEmpty ? presetNames.first : null;
+                            if (!alreadyListed && fallbackPreset != null) {
+                              _dsp.setAppBinding(pkg, _dsp.activePresetName.isNotEmpty ? _dsp.activePresetName : fallbackPreset);
+                            }
+                          },
+                        );
+                      }),
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
                         backgroundColor: p.bgCanvas,
-                        side: BorderSide(color: alreadyListed ? p.cyanAccent : p.borderLine),
-                        label: Text(
-                          alreadyListed ? '${item.$2} ✓' : '+ ${item.$2}',
-                          style: TextStyle(fontSize: 11, color: alreadyListed ? p.cyanAccent : p.textPrimary),
-                        ),
-                        onPressed: () {
-                          final fallbackPreset = presetNames.isNotEmpty ? presetNames.first : null;
-                          if (!alreadyListed && fallbackPreset != null) {
-                            _dsp.setAppBinding(pkg, _dsp.activePresetName.isNotEmpty ? _dsp.activePresetName : fallbackPreset);
-                          }
-                        },
-                      );
-                    }).toList(),
+                        side: BorderSide(color: p.skyAccent.withValues(alpha: 0.45)),
+                        label: Text('+ Custom App', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.skyAccent)),
+                        onPressed: _openAddAppPackageDialog,
+                      ),
+                    ],
                   ),
                   if (allApps.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     ...allApps.map((pkg) {
                       final bound = _dsp.appBindings[pkg];
                       final dropdownVal = (bound != null && presetNames.contains(bound)) ? bound : null;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: p.bgCanvas,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: pkg == _dsp.activeAppPackage ? p.emeraldOk : p.borderLine),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  pkg,
-                                  style: studioMonoStyle(fontSize: 11, color: p.textPrimary, fontWeight: FontWeight.w600),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: p.bgCanvas,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: pkg == _dsp.activeAppPackage ? p.emeraldOk : p.borderLine),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                pkg,
+                                style: studioMonoStyle(fontSize: 10.8, color: p.textPrimary, fontWeight: FontWeight.w600),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              const SizedBox(width: 8),
-                              DropdownButton<String?>(
+                            ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              width: 126,
+                              child: DropdownButton<String?>(
                                 value: dropdownVal,
-                                dropdownColor: p.cardBg,
+                                isExpanded: true,
+                                dropdownColor: p.cardBgHi,
                                 isDense: true,
                                 underline: const SizedBox.shrink(),
                                 style: TextStyle(fontSize: 11.5, color: p.textPrimary),
                                 items: [
                                   DropdownMenuItem<String?>(
                                     value: null,
-                                    child: Text('Follow Route', style: TextStyle(color: p.textMuted, fontSize: 11.5)),
+                                    child: Text('Follow Route', style: TextStyle(color: p.textMuted, fontSize: 11.5), overflow: TextOverflow.ellipsis),
                                   ),
-                                  ...presetNames.map((n) => DropdownMenuItem<String?>(value: n, child: Text(n))),
+                                  ...presetNames.map((n) => DropdownMenuItem<String?>(value: n, child: Text(n, overflow: TextOverflow.ellipsis))),
                                 ],
                                 onChanged: (val) => _dsp.setAppBinding(pkg, val),
                               ),
-                              IconButton(
-                                icon: Icon(Icons.close_rounded, size: 16, color: p.textMuted),
-                                visualDensity: VisualDensity.compact,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                                onPressed: () => _dsp.removeKnownAppPackage(pkg),
-                              ),
-                            ],
-                          ),
+                            ),
+                            IconButton(
+                              icon: Icon(Icons.close_rounded, size: 16, color: p.textMuted),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                              onPressed: () => _dsp.removeKnownAppPackage(pkg),
+                            ),
+                          ],
                         ),
                       );
                     }),
@@ -2182,54 +3090,65 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             },
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Text('DIAGNOSTICS & CALIBRATION', style: p.sectionLabelStyle),
+        ),
 
         _studioCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  _iconBadge(Icons.science_rounded, p.indigoAccent, p),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Truthful Audio Diagnostics Lab', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                        Text('Safe -18 dBFS self-playback attached to SoundForge session only', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                        Text('Truthful Audio Diagnostics Lab', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('Safe -18 dBFS reference playback signals', style: TextStyle(fontSize: 11, color: p.textMuted)),
                       ],
                     ),
                   ),
                   if (_dsp.testSignalActive)
                     FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: p.coralPeak, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: p.coralPeak,
+                        foregroundColor: p.onAccent,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                      ),
                       onPressed: _dsp.stopTestSignal,
-                      icon: const Icon(Icons.stop_rounded, size: 16),
+                      icon: const Icon(Icons.stop_rounded, size: 15),
                       label: const Text('Stop', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              // Live FFT opt-in tile
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
                   color: p.bgCanvas,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: _dsp.fftEnabled ? p.cyanAccent : p.borderLine),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.equalizer_rounded, size: 17, color: _dsp.fftEnabled ? p.cyanAccent : p.textMuted),
-                    const SizedBox(width: 8),
+                    Icon(Icons.equalizer_rounded, size: 18, color: _dsp.fftEnabled ? p.cyanAccent : p.textMuted),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Opt-In Live FFT Spectrum Overlay', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                          Text('Opt-In Live FFT Spectrum Overlay', style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: p.textPrimary)),
                           Text(
                             _dsp.fftEnabled
-                                ? 'Active — drawing live 24-bin playback FFT behind EQ curve'
-                                : 'Off — uses Android Visualizer (playback FFT only, no mic)',
+                                ? 'Drawing live 24-bin playback FFT behind EQ curve'
+                                : 'Playback Visualizer only (never records mic)',
                             style: TextStyle(fontSize: 10.5, color: p.textMuted),
                           ),
                         ],
@@ -2254,41 +3173,42 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 ),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: p.indigoAccent.withValues(alpha: 0.16),
-                      foregroundColor: p.indigoAccent,
-                    ),
-                    onPressed: _openAudiogramWizard,
-                    icon: const Icon(Icons.hearing_rounded, size: 17),
-                    label: const Text('Ear Calibration Wizard (L/R)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              // Prominent Ear Calibration Wizard CTA
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.indigoAccent.withValues(alpha: 0.16),
+                    foregroundColor: p.indigoAccent,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
                   ),
-                ],
+                  onPressed: _openAudiogramWizard,
+                  icon: const Icon(Icons.hearing_rounded, size: 18),
+                  label: const Text('Ear Calibration Wizard (L/R)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
                   color: p.bgCanvas,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: p.borderLine),
+                  border: Border.all(
+                    color: _dsp.testSignalActive ? p.emeraldOk.withValues(alpha: 0.45) : p.borderLine,
+                  ),
                 ),
                 child: Text(
                   _buildDiagStatusText(),
                   style: _dsp.testSignalActive
-                      ? studioMonoStyle(fontSize: 11, color: p.emeraldOk, fontWeight: FontWeight.w600)
+                      ? studioMonoStyle(fontSize: 10.8, color: p.emeraldOk, fontWeight: FontWeight.w600)
                       : TextStyle(fontSize: 11, color: p.textMuted),
                 ),
               ),
               const SizedBox(height: 10),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 7,
+                runSpacing: 7,
                 children: [
                   for (final item in const [
                     ('pink', 'Pink Noise'),
@@ -2301,14 +3221,13 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     ('stereo', 'Stereo Check'),
                   ])
                     ChoiceChip(
+                      visualDensity: VisualDensity.compact,
                       label: Text(
                         item.$2,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 11.2,
                           fontWeight: FontWeight.w700,
-                          color: _dsp.testSignalActive && _dsp.testSignalMode == item.$1
-                              ? (p.isDark ? p.bgCanvas : Colors.white)
-                              : p.textPrimary,
+                          color: _dsp.testSignalActive && _dsp.testSignalMode == item.$1 ? p.onAccent : p.textPrimary,
                         ),
                       ),
                       selected: _dsp.testSignalActive && _dsp.testSignalMode == item.$1,
@@ -2338,6 +3257,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
         ),
         const SizedBox(height: 12),
 
+        // Clean 2-column Hardware Inspector grid
         _studioCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2347,46 +3267,143 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 children: [
                   Text('Hardware & Capability Inspector', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.refresh_rounded, size: 18, color: p.cyanAccent),
                     tooltip: 'Refresh device DSP capabilities',
                     onPressed: _dsp.refreshStatus,
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Android API: ${_dsp.apiLevel > 0 ? _dsp.apiLevel : "Host/Test"} • DynamicsProcessing: ${_dsp.hasDynamicsProcessing ? "Yes" : "No"} • Legacy EQ: ${_dsp.hasEqualizer ? "${_dsp.legacyBandCount}b (${_dsp.legacyMinDb.toStringAsFixed(0)}..+${_dsp.legacyMaxDb.toStringAsFixed(0)} dB)" : "No"} • LoudnessEnhancer: ${_dsp.hasLoudnessEnhancer ? "Yes" : "No"} • Virtualizer: ${_dsp.hasVirtualizer ? "Yes" : "No"} • Media Vol: ${(_dsp.musicVolumeRatio * 100).round()}%',
-                style: studioMonoStyle(fontSize: 11, color: p.textMuted, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _dsp.competingEffects.isEmpty
-                    ? 'Other System Effects Detected: None'
-                    : 'Other System Effects Queried (${_dsp.competingEffects.length}): ${_dsp.competingEffects.take(4).join(", ")}${_dsp.competingEffects.length > 4 ? "…" : ""}',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: _dsp.competingEffects.isEmpty ? p.emeraldOk : p.amberWarn,
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (_dsp.activeSessions.isEmpty)
-                Text('No active attached audio sessions yet.', style: TextStyle(fontSize: 11.5, color: p.textMuted))
-              else
-                ..._dsp.activeSessions.map((s) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        '#${s.sessionId} • ${s.packageName} • ${s.engineType} • ${s.controlLost ? "CONTROL LOST" : (s.hasControl ? "hasControl" : "idle")}',
-                        style: studioMonoStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: s.controlLost ? p.coralPeak : (s.effectEnabled ? p.emeraldOk : p.amberWarn),
-                        ),
+              const SizedBox(height: 6),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final tileW = (constraints.maxWidth - 8) / 2;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _capTile(p, tileW, 'Android API', _dsp.apiLevel > 0 ? 'API ${_dsp.apiLevel}' : 'Host/Test', p.skyAccent),
+                      _capTile(p, tileW, 'DynamicsProc', _dsp.hasDynamicsProcessing ? 'Available' : 'Missing', _dsp.hasDynamicsProcessing ? p.emeraldOk : p.coralPeak),
+                      _capTile(
+                        p,
+                        tileW,
+                        'Legacy EQ',
+                        _dsp.hasEqualizer ? '${_dsp.legacyBandCount}b (${_dsp.legacyMinDb.toStringAsFixed(0)}..+${_dsp.legacyMaxDb.toStringAsFixed(0)})' : 'None',
+                        _dsp.hasEqualizer ? p.emeraldOk : p.textMuted,
                       ),
-                    )),
+                      _capTile(p, tileW, 'LoudnessEnh', _dsp.hasLoudnessEnhancer ? 'Available' : 'Missing', _dsp.hasLoudnessEnhancer ? p.emeraldOk : p.textMuted),
+                      _capTile(p, tileW, 'Virtualizer', _dsp.hasVirtualizer ? 'Available' : 'Unavailable', _dsp.hasVirtualizer ? p.emeraldOk : p.textMuted),
+                      _capTile(p, tileW, 'Media Volume', '${(_dsp.musicVolumeRatio * 100).round()}%', p.cyanAccent),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              _inlineStatusBanner(
+                icon: _dsp.competingEffects.isEmpty ? Icons.check_circle_outline_rounded : Icons.warning_amber_rounded,
+                color: _dsp.competingEffects.isEmpty ? p.emeraldOk : p.amberWarn,
+                text: _dsp.competingEffects.isEmpty
+                    ? 'No competing system DSP effects detected'
+                    : 'Other effects (${_dsp.competingEffects.length}): ${_dsp.competingEffects.take(4).join(", ")}${_dsp.competingEffects.length > 4 ? "…" : ""}',
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _styledDropdownRow({
+    required StudioPalette p,
+    required IconData leading,
+    required String label,
+    String? badge,
+    required String value,
+    required Color accent,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Row(
+      children: [
+        Icon(leading, size: 16, color: accent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.textPrimary),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (badge != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: p.emeraldOk.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(badge, style: studioMonoStyle(fontSize: 8.5, color: p.emeraldOk)),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
+        Container(
+          width: 148,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+          decoration: BoxDecoration(
+            color: p.bgCanvas,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: p.borderLine),
+          ),
+          child: DropdownButton<String>(
+            value: value,
+            isExpanded: true,
+            isDense: true,
+            dropdownColor: p.cardBgHi,
+            underline: const SizedBox.shrink(),
+            style: TextStyle(fontSize: 12, color: accent, fontWeight: FontWeight.w600),
+            items: items,
+            onChanged: onChanged,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _capTile(StudioPalette p, double width, String label, String value, Color accent) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: p.bgCanvas,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: p.borderLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: p.textMuted)),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Container(width: 6, height: 6, decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  value,
+                  style: studioMonoStyle(fontSize: 11, color: p.textPrimary),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -2405,97 +3422,114 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     };
   }
 
-  // ─── TAB 5: PRESETS, OFFLINE AUTOEQ FINDER & SHARE (ZERO AI) ───────────────
+  // ─── TAB 5: PRESETS, OFFLINE AUTOEQ FINDER & BACKUP ────────────────────────
 
   Widget _buildPresetsTab() {
     final p = _p;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
-        _studioCard(
+        // Hero AutoEQ & Profile Tools Card
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: p.cardDecoration(elevated: true, borderColor: p.cyanAccent.withValues(alpha: 0.35)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Studio Profiles & AutoEQ', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                  _iconBadge(Icons.headphones_rounded, p.cyanAccent, p),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('AutoEQ Headphone Profiles', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text('${kOfflineAutoEqCatalog.length} offline Harman headphone & IEM targets', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                      ],
+                    ),
+                  ),
                   FilledButton.tonalIcon(
                     onPressed: _openAutoEqFinderSheet,
                     style: FilledButton.styleFrom(
                       backgroundColor: p.cyanAccent.withValues(alpha: 0.16),
                       foregroundColor: p.cyanAccent,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                       minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    icon: const Icon(Icons.headphones_rounded, size: 16),
+                    icon: const Icon(Icons.search_rounded, size: 15),
                     label: const Text('Headphone DB', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Wrap(
-                spacing: 2,
-                runSpacing: 2,
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  TextButton(onPressed: _openImportSheet, child: Text('Import', style: TextStyle(color: p.cyanAccent))),
-                  TextButton(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: _dsp.exportEqualizerAPO()));
-                      _showSnack('Copied EqualizerAPO .txt to clipboard');
-                    },
-                    child: Text('Copy APO', style: TextStyle(color: p.skyAccent)),
+                  _actionPillButton(p, Icons.file_download_outlined, 'Import', p.cyanAccent, _openImportSheet),
+                  _actionPillButton(p, Icons.content_copy_rounded, 'Copy APO', p.skyAccent, () async {
+                    await Clipboard.setData(ClipboardData(text: _dsp.exportEqualizerAPO()));
+                    _showSnack('Copied EqualizerAPO .txt to clipboard');
+                  }),
+                  _actionPillButton(p, Icons.description_outlined, 'Export .txt', p.cyanAccent, () async {
+                    final saved = await _dsp.exportTextFileToDevice(
+                      'soundforge_autoeq.txt',
+                      _dsp.exportEqualizerAPO(),
+                    );
+                    if (saved) _showSnack('Exported AutoEQ .txt file');
+                  }),
+                  _actionPillButton(p, Icons.data_object_rounded, 'Export .json', p.indigoAccent, () async {
+                    final saved = await _dsp.exportTextFileToDevice(
+                      'soundforge_profile.json',
+                      const JsonEncoder.withIndent('  ').convert(_dsp.exportConfigMap()),
+                    );
+                    if (saved) _showSnack('Exported SoundForge JSON profile');
+                  }),
+                  _actionPillButton(p, Icons.share_outlined, 'Share APO', p.emeraldOk, () async {
+                    await _dsp.shareText(
+                      'SoundForge EQ — ${_dsp.activePresetName}',
+                      _dsp.exportEqualizerAPO(),
+                    );
+                  }),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _exportFullStudioBackup,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        minimumSize: Size.zero,
+                      ),
+                      icon: Icon(Icons.backup_rounded, size: 15, color: p.cyanAccent),
+                      label: const Text('Backup Studio', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    ),
                   ),
-                  TextButton(
-                    onPressed: () async {
-                      final saved = await _dsp.exportTextFileToDevice(
-                        'soundforge_autoeq.txt',
-                        _dsp.exportEqualizerAPO(),
-                      );
-                      if (saved) _showSnack('Exported AutoEQ .txt file');
-                    },
-                    child: Text('Export .txt', style: TextStyle(color: p.cyanAccent)),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      final saved = await _dsp.exportTextFileToDevice(
-                        'soundforge_profile.json',
-                        const JsonEncoder.withIndent('  ').convert(_dsp.exportConfigMap()),
-                      );
-                      if (saved) _showSnack('Exported SoundForge JSON profile');
-                    },
-                    child: Text('Export .json', style: TextStyle(color: p.indigoAccent)),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      await _dsp.shareText(
-                        'SoundForge EQ — ${_dsp.activePresetName}',
-                        _dsp.exportEqualizerAPO(),
-                      );
-                    },
-                    child: Text('Share APO', style: TextStyle(color: p.emeraldOk)),
-                  ),
-                  TextButton.icon(
-                    onPressed: _exportFullStudioBackup,
-                    icon: Icon(Icons.backup_rounded, size: 15, color: p.cyanAccent),
-                    label: Text('Backup Studio', style: TextStyle(color: p.cyanAccent)),
-                  ),
-                  TextButton.icon(
-                    onPressed: _openFullBackupRestoreDialog,
-                    icon: Icon(Icons.restore_rounded, size: 15, color: p.amberWarn),
-                    label: Text('Restore', style: TextStyle(color: p.amberWarn)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _openFullBackupRestoreDialog,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        minimumSize: Size.zero,
+                      ),
+                      icon: Icon(Icons.restore_rounded, size: 15, color: p.amberWarn),
+                      label: const Text('Restore', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    ),
                   ),
                 ],
               ),
               if (_dsp.postEqBands.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
                     color: p.bgCanvas,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _dsp.postEqEnabled ? p.emeraldOk : p.borderLine),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _dsp.postEqEnabled ? p.emeraldOk.withValues(alpha: 0.55) : p.borderLine),
                   ),
                   child: Row(
                     children: [
@@ -2503,7 +3537,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'PostEQ Layer: ${_dsp.postEqName.isNotEmpty ? _dsp.postEqName : "Headphone Correction"} (${_dsp.postEqBands.length} bands)',
+                          'PostEQ: ${_dsp.postEqName.isNotEmpty ? _dsp.postEqName : "Headphone Correction"} (${_dsp.postEqBands.length}b)',
                           style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.textPrimary),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -2512,55 +3546,93 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                       IconButton(
                         tooltip: 'Clear PostEQ Layer',
                         visualDensity: VisualDensity.compact,
-                        icon: Icon(Icons.delete_outline_rounded, size: 17, color: p.coralPeak),
+                        icon: Icon(Icons.delete_outline_rounded, size: 18, color: p.coralPeak),
                         onPressed: _dsp.clearPostEqLayer,
                       ),
                     ],
                   ),
                 ),
               ],
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: DspController.builtInPresets.map((pr) {
-                  return ActionChip(
-                    backgroundColor: p.bgCanvas,
-                    side: BorderSide(color: p.borderLine),
-                    label: Text(pr.name, style: TextStyle(fontSize: 12, color: p.textPrimary)),
-                    onPressed: () {
-                      _dsp.applyPreset(pr);
-                      _showSnack('Applied "${pr.name}"');
-                    },
-                  );
-                }).toList(),
-              ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
 
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Text('BUILT-IN STUDIO PRESETS', style: p.sectionLabelStyle),
+        ),
+        _studioCard(
+          child: Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: DspController.builtInPresets.map((pr) {
+              final isActive = _dsp.activePresetName == pr.name;
+              return InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _dsp.applyPreset(pr);
+                  _showSnack('Applied "${pr.name}"');
+                },
+                borderRadius: BorderRadius.circular(11),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isActive ? p.cyanAccent.withValues(alpha: 0.16) : p.bgCanvas,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: isActive ? p.cyanAccent : p.borderLine,
+                      width: isActive ? 1.4 : 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isActive) ...[
+                        Icon(Icons.check_circle_rounded, size: 13, color: p.cyanAccent),
+                        const SizedBox(width: 5),
+                      ],
+                      Text(
+                        pr.name,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                          color: isActive ? p.cyanAccent : p.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Text('MY SAVED PRESETS', style: p.sectionLabelStyle),
+        ),
         _studioCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Saved Phone Presets', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary)),
-              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _presetTitleCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'Preset name...',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration: const InputDecoration(hintText: 'Save current tuning as…'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.cyanAccent,
+                      foregroundColor: p.onAccent,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    ),
                     onPressed: () async {
                       final name = _presetTitleCtrl.text.trim();
                       if (name.isEmpty) return;
@@ -2574,51 +3646,117 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
               ),
               const SizedBox(height: 10),
               if (_dsp.savedPresets.isEmpty)
-                Text('No custom presets saved yet.', style: TextStyle(fontSize: 12, color: p.textMuted))
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: p.bgCanvas,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.borderLine),
+                  ),
+                  child: Text(
+                    'No custom presets saved yet. Dial in your EQ and tap Save above.',
+                    style: TextStyle(fontSize: 12, color: p.textMuted),
+                    textAlign: TextAlign.center,
+                  ),
+                )
               else
                 ..._dsp.savedPresets.asMap().entries.map((entry) {
                   final idx = entry.key;
                   final preset = entry.value;
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(preset.name, style: TextStyle(fontSize: 13, color: p.textPrimary)),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  final isActive = _dsp.activePresetName == preset.name;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 7),
+                    padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                    decoration: BoxDecoration(
+                      color: isActive ? p.cyanAccent.withValues(alpha: 0.08) : p.bgCanvas,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: isActive ? p.cyanAccent.withValues(alpha: 0.5) : p.borderLine),
+                    ),
+                    child: Row(
                       children: [
-                        IconButton(
-                          tooltip: 'Apply preset',
-                          icon: Icon(Icons.download_rounded, color: p.cyanAccent, size: 20),
+                        Icon(
+                          isActive ? Icons.bookmark_added_rounded : Icons.bookmark_outline_rounded,
+                          size: 18,
+                          color: isActive ? p.cyanAccent : p.textMuted,
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            preset.name,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                              color: p.textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: p.cyanAccent.withValues(alpha: 0.14),
+                            foregroundColor: p.cyanAccent,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           onPressed: () {
                             _dsp.applyPreset(preset);
                             _showSnack('Loaded "${preset.name}"');
                           },
+                          child: const Text('Apply', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
                         ),
-                        IconButton(
-                          tooltip: 'Rename preset',
-                          icon: Icon(Icons.edit_outlined, color: p.skyAccent, size: 19),
-                          onPressed: () => _openRenamePresetDialog(idx, preset.name),
-                        ),
-                        IconButton(
-                          tooltip: 'Duplicate preset',
-                          icon: Icon(Icons.copy_rounded, color: p.textMuted, size: 18),
-                          onPressed: () async {
-                            await _dsp.duplicatePreset(idx);
-                            _showSnack('Duplicated "${preset.name}"');
+                        PopupMenuButton<String>(
+                          tooltip: 'More options',
+                          icon: Icon(Icons.more_vert_rounded, size: 19, color: p.textMuted),
+                          onSelected: (action) async {
+                            if (action == 'rename') {
+                              await _openRenamePresetDialog(idx, preset.name);
+                            } else if (action == 'duplicate') {
+                              await _dsp.duplicatePreset(idx);
+                              _showSnack('Duplicated "${preset.name}"');
+                            } else if (action == 'delete') {
+                              final ok = await _confirmAction(
+                                title: 'Delete "${preset.name}"?',
+                                message: 'This removes the saved preset from device storage.',
+                                confirmLabel: 'Delete',
+                                destructive: true,
+                              );
+                              if (ok) await _dsp.deletePreset(idx);
+                            }
                           },
-                        ),
-                        IconButton(
-                          tooltip: 'Delete preset',
-                          icon: Icon(Icons.delete_outline, color: p.coralPeak, size: 20),
-                          onPressed: () async {
-                            final ok = await _confirmAction(
-                              title: 'Delete "${preset.name}"?',
-                              message: 'This removes the saved preset from device storage.',
-                              confirmLabel: 'Delete',
-                              destructive: true,
-                            );
-                            if (ok) await _dsp.deletePreset(idx);
-                          },
+                          itemBuilder: (ctx) => [
+                            PopupMenuItem(
+                              value: 'rename',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 17, color: p.skyAccent),
+                                  const SizedBox(width: 8),
+                                  const Text('Rename'),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'duplicate',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.copy_rounded, size: 17, color: p.textMuted),
+                                  const SizedBox(width: 8),
+                                  const Text('Duplicate'),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.delete_outline_rounded, size: 17, color: p.coralPeak),
+                                  const SizedBox(width: 8),
+                                  Text('Delete', style: TextStyle(color: p.coralPeak)),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -2631,23 +3769,24 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
 
         _studioCard(
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Reset Full Studio', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.textPrimary)),
-                    Text('Reset all consoles, Bass Tuner, and Volume Boost to neutral', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                    Text('Reset Full Studio', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                    Text('Return all consoles, Bass Tuner & Boost to neutral', style: TextStyle(fontSize: 11, color: p.textMuted)),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               OutlinedButton(
                 onPressed: () async {
                   if (_dsp.hasNonNeutralSettings) {
                     final ok = await _confirmAction(
                       title: 'Reset All Settings?',
-                      message: 'All EQ consoles, Bass Tuner, Preamp, Volume Boost, Compressor, and Limiter tweaks will return to neutral.',
+                      message:
+                          'All EQ consoles, Bass Tuner, Preamp, Volume Boost, Compressor, and Limiter tweaks will return to neutral.',
                       confirmLabel: 'Reset All',
                       destructive: true,
                     );
@@ -2658,9 +3797,9 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: p.coralPeak,
-                  side: BorderSide(color: p.coralPeak.withValues(alpha: 0.4)),
+                  side: BorderSide(color: p.coralPeak.withValues(alpha: 0.45)),
                 ),
-                child: const Text('Reset All'),
+                child: const Text('Reset All', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
           ),
@@ -2670,32 +3809,76 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
         _studioCard(
           child: Row(
             children: [
-              Icon(Icons.verified_user_outlined, size: 20, color: p.cyanAccent),
+              Icon(Icons.verified_user_outlined, size: 19, color: p.cyanAccent),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'SoundForge EQ • Copyright © 2026 Tausifonly001',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.textPrimary),
+                      'SoundForge EQ • © 2026 Tausifonly001',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.textPrimary),
                     ),
-                    const SizedBox(height: 2),
                     Text(
-                      'All Rights Reserved. Proprietary Source-Visible Studio Software.',
-                      style: TextStyle(fontSize: 11, color: p.textMuted),
+                      'All Rights Reserved • Proprietary Software',
+                      style: TextStyle(fontSize: 10.8, color: p.textMuted),
                     ),
                   ],
                 ),
               ),
               TextButton(
                 onPressed: _openAboutCopyrightDialog,
-                child: Text('License', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.cyanAccent)),
+                child: Text('License', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.cyanAccent)),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _actionPillButton(
+    StudioPalette p,
+    IconData icon,
+    String label,
+    Color accent,
+    VoidCallback onTap,
+  ) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: p.bgCanvas,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: p.borderLine),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: accent),
+              const SizedBox(width: 5),
+              Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.textPrimary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _iconBadge(IconData icon, Color accent, StudioPalette p) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: p.isDark ? 0.14 : 0.11),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: accent.withValues(alpha: 0.3)),
+      ),
+      child: Icon(icon, size: 19, color: accent),
     );
   }
 
@@ -2748,7 +3931,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
         ),
         actions: [
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
+            style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.onAccent),
             onPressed: () => Navigator.pop(ctx),
             child: const Text('OK', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
@@ -2761,7 +3944,6 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _p.cardBg,
       builder: (ctx) => _AutoEqFinderSheet(
         palette: _p,
         dsp: _dsp,
@@ -2771,29 +3953,14 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   }
 
   Future<void> _openRenamePresetDialog(int index, String currentName) async {
-    final p = _p;
-    final ctrl = TextEditingController(text: currentName);
     final renamed = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.cardBg,
-        title: Text('Rename Preset', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary)),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => _TextPromptDialog(
+        title: 'Rename Preset',
+        initialText: currentName,
+        confirmLabel: 'Save',
       ),
     );
-    ctrl.dispose();
     if (renamed != null && renamed.isNotEmpty) {
       await _dsp.renamePreset(index, renamed);
       _showSnack('Renamed preset to "$renamed"');
@@ -2801,58 +3968,24 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   }
 
   void _openImportSheet() {
-    final p = _p;
-    final ctrl = TextEditingController();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: p.cardBg,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Import AutoEQ / JSON', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                TextButton.icon(
-                  onPressed: () async {
-                    final fileText = await _dsp.pickTextFileFromDevice();
-                    if (fileText != null) ctrl.text = fileText;
-                  },
-                  icon: Icon(Icons.folder_open, size: 18, color: p.cyanAccent),
-                  label: Text('Pick File', style: TextStyle(color: p.cyanAccent)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: ctrl,
-              maxLines: 7,
-              style: studioMonoStyle(fontSize: 12, color: p.textPrimary, fontWeight: FontWeight.w400),
-              decoration: const InputDecoration(
-                hintText: 'Preamp: -5.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.0 dB Q 0.70',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
-              onPressed: () async {
-                try {
-                  await _dsp.importTextProfile(ctrl.text);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  _showSnack('Imported ${_dsp.parametricBands.length} parametric filters!');
-                } catch (e) {
-                  _showSnack('$e');
-                }
-              },
-              child: const Text('Apply Profile', style: TextStyle(fontWeight: FontWeight.w800)),
-            ),
-          ],
-        ),
+      builder: (_) => _TextImportSheet(
+        title: 'Import AutoEQ / JSON',
+        hintText: 'Preamp: -5.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.0 dB Q 0.70',
+        buttonLabel: 'Apply Profile',
+        onPickFile: _dsp.pickTextFileFromDevice,
+        onSubmit: (raw) async {
+          try {
+            await _dsp.importTextProfile(raw);
+            _showSnack('Imported ${_dsp.parametricBands.length} parametric filters!');
+            return true;
+          } catch (e) {
+            _showSnack('$e');
+            return false;
+          }
+        },
       ),
     );
   }
@@ -2878,33 +4011,15 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   }
 
   Future<void> _openAddAppPackageDialog() async {
-    final p = _p;
-    final ctrl = TextEditingController();
     final pkg = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.cardBg,
-        title: Text('Add Media App Package', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
-        content: TextField(
-          controller: ctrl,
-          style: studioMonoStyle(fontSize: 12.5, color: p.textPrimary),
-          decoration: const InputDecoration(
-            hintText: 'e.g. com.spotify.music',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Add'),
-          ),
-        ],
+      builder: (_) => const _TextPromptDialog(
+        title: 'Add Media App Package',
+        hintText: 'e.g. com.spotify.music',
+        confirmLabel: 'Add',
+        monospace: true,
       ),
     );
-    ctrl.dispose();
     if (pkg != null && pkg.contains('.')) {
       final presetNames = _dsp.allAvailablePresets.map((e) => e.name).toList();
       final initialPreset = presetNames.isNotEmpty ? presetNames.first : null;
@@ -2927,14 +4042,264 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   }
 
   void _openFullBackupRestoreDialog() {
-    final p = _p;
-    final ctrl = TextEditingController();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      builder: (_) => _TextImportSheet(
+        title: 'Restore Full Studio Backup',
+        hintText: 'Paste .soundforge.json backup contents…',
+        buttonLabel: 'Restore Studio Backup',
+        onPickFile: _dsp.pickTextFileFromDevice,
+        onSubmit: (raw) async {
+          try {
+            await _dsp.importFullStudioBackup(raw);
+            _showSnack('Restored studio backup (${_dsp.savedPresets.length} presets)!');
+            return true;
+          } catch (e) {
+            _showSnack('$e');
+            return false;
+          }
+        },
+      ),
+    );
+  }
+
+  Widget _studioCard({
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(14),
+    bool elevated = false,
+    Color? borderColor,
+  }) {
+    return Container(
+      padding: padding,
+      decoration: _p.cardDecoration(elevated: elevated, borderColor: borderColor),
+      child: child,
+    );
+  }
+}
+
+// ─── UNIFIED REUSABLE PILL SEGMENTED BAR ─────────────────────────────────────
+
+class _PillItem<T> {
+  final T value;
+  final String label;
+  final String? subtitle;
+  final Color accent;
+  final bool hasBadgeDot;
+
+  const _PillItem({
+    required this.value,
+    required this.label,
+    this.subtitle,
+    required this.accent,
+    this.hasBadgeDot = false,
+  });
+}
+
+class _StudioPillBar<T> extends StatelessWidget {
+  final StudioPalette palette;
+  final T value;
+  final List<_PillItem<T>> items;
+  final ValueChanged<T>? onChanged;
+  final bool compact;
+
+  const _StudioPillBar({
+    required this.palette,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onChanged != null;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: enabled ? 1.0 : 0.52,
+      child: Container(
+        padding: EdgeInsets.all(compact ? 3 : 4),
+        decoration: BoxDecoration(
+          color: palette.bgCanvas,
+          borderRadius: BorderRadius.circular(compact ? 11 : 15),
+          border: Border.all(color: palette.borderLine),
+        ),
+        child: Row(
+          children: items.map((item) {
+            final active = item.value == value;
+            return Expanded(
+              child: Semantics(
+                button: true,
+                selected: active,
+                enabled: enabled,
+                label: item.subtitle != null ? '${item.label}, ${item.subtitle}' : item.label,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(compact ? 8 : 11),
+                    onTap: enabled ? () => onChanged!(item.value) : null,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 170),
+                      curve: Curves.easeOutCubic,
+                      padding: EdgeInsets.symmetric(
+                        vertical: compact ? 6 : (item.subtitle != null ? 8 : 9),
+                        horizontal: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active ? item.accent : Colors.transparent,
+                        borderRadius: BorderRadius.circular(compact ? 8 : 11),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  item.label,
+                                  style: TextStyle(
+                                    fontSize: compact ? 11 : 12.2,
+                                    fontWeight: FontWeight.w800,
+                                    color: active ? palette.onAccent : palette.textPrimary,
+                                  ),
+                                ),
+                                if (item.hasBadgeDot) ...[
+                                  const SizedBox(width: 5),
+                                  Container(
+                                    width: 5.5,
+                                    height: 5.5,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: active ? palette.onAccent : item.accent,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (item.subtitle != null) ...[
+                            const SizedBox(height: 1),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                item.subtitle!,
+                                style: studioMonoStyle(
+                                  fontSize: 9.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: active
+                                      ? palette.onAccent.withValues(alpha: 0.85)
+                                      : palette.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── LIFECYCLE-SAFE DIALOGS & SHEETS ─────────────────────────────────────────
+
+class _TextPromptDialog extends StatefulWidget {
+  final String title;
+  final String initialText;
+  final String? hintText;
+  final String confirmLabel;
+  final bool monospace;
+
+  const _TextPromptDialog({
+    required this.title,
+    this.initialText = '',
+    this.hintText,
+    required this.confirmLabel,
+    this.monospace = false,
+  });
+
+  @override
+  State<_TextPromptDialog> createState() => _TextPromptDialogState();
+}
+
+class _TextPromptDialogState extends State<_TextPromptDialog> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initialText);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = StudioPalette.of(context);
+    return AlertDialog(
       backgroundColor: p.cardBg,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+      title: Text(widget.title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        style: widget.monospace
+            ? studioMonoStyle(fontSize: 12.5, color: p.textPrimary, fontWeight: FontWeight.w600)
+            : TextStyle(fontSize: 13.5, color: p.textPrimary),
+        decoration: InputDecoration(hintText: widget.hintText),
+        onSubmitted: (_) => Navigator.pop(context, _ctrl.text.trim()),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.onAccent),
+          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
+          child: Text(widget.confirmLabel, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
+    );
+  }
+}
+
+class _TextImportSheet extends StatefulWidget {
+  final String title;
+  final String hintText;
+  final String buttonLabel;
+  final Future<String?> Function() onPickFile;
+  final Future<bool> Function(String raw) onSubmit;
+
+  const _TextImportSheet({
+    required this.title,
+    required this.hintText,
+    required this.buttonLabel,
+    required this.onPickFile,
+    required this.onSubmit,
+  });
+
+  @override
+  State<_TextImportSheet> createState() => _TextImportSheetState();
+}
+
+class _TextImportSheetState extends State<_TextImportSheet> {
+  final TextEditingController _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = StudioPalette.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, MediaQuery.of(context).viewInsets.bottom + 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2943,65 +4308,46 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Text('Restore Full Studio Backup', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                  child: Text(widget.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
                 ),
                 TextButton.icon(
                   onPressed: () async {
-                    final fileText = await _dsp.pickTextFileFromDevice();
-                    if (fileText != null) ctrl.text = fileText;
+                    final fileText = await widget.onPickFile();
+                    if (fileText != null && mounted) _ctrl.text = fileText;
                   },
-                  icon: Icon(Icons.folder_open, size: 18, color: p.cyanAccent),
-                  label: Text('Pick File', style: TextStyle(color: p.cyanAccent)),
+                  icon: Icon(Icons.folder_open_rounded, size: 17, color: p.cyanAccent),
+                  label: Text('Pick File', style: TextStyle(color: p.cyanAccent, fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             TextField(
-              controller: ctrl,
-              maxLines: 6,
-              style: studioMonoStyle(fontSize: 11.5, color: p.textPrimary, fontWeight: FontWeight.w400),
-              decoration: const InputDecoration(
-                hintText: 'Paste .soundforge.json backup contents...',
-                border: OutlineInputBorder(),
-              ),
+              controller: _ctrl,
+              maxLines: 7,
+              style: studioMonoStyle(fontSize: 12, color: p.textPrimary, fontWeight: FontWeight.w400),
+              decoration: InputDecoration(hintText: widget.hintText),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
+              style: FilledButton.styleFrom(
+                backgroundColor: p.cyanAccent,
+                foregroundColor: p.onAccent,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
               onPressed: () async {
-                try {
-                  await _dsp.importFullStudioBackup(ctrl.text);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  _showSnack('Restored studio backup (${_dsp.savedPresets.length} presets)!');
-                } catch (e) {
-                  _showSnack('$e');
-                }
+                final ok = await widget.onSubmit(_ctrl.text);
+                if (ok && context.mounted) Navigator.pop(context);
               },
-              child: const Text('Restore Studio Backup', style: TextStyle(fontWeight: FontWeight.w800)),
+              child: Text(widget.buttonLabel, style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
         ),
       ),
     );
   }
-
-  Widget _studioCard({required Widget child}) {
-    final p = _p;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [p.cardBgHi, p.cardBg],
-        ),
-        border: Border.all(color: p.borderLine),
-      ),
-      child: child,
-    );
-  }
 }
+
+// ─── AUDIOGRAM WIZARD, LOGO & AUTOEQ SHEET ───────────────────────────────────
 
 class _AudiogramWizardDialog extends StatefulWidget {
   final StudioPalette palette;
@@ -3016,8 +4362,10 @@ class _AudiogramWizardDialog extends StatefulWidget {
 class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
   int _stepIndex = 0;
   bool _tonePlaying = false;
-  late final List<double> _leftThresholdsDb = List<double>.filled(DspController.calibrationFreqsHz.length, -28.0);
-  late final List<double> _rightThresholdsDb = List<double>.filled(DspController.calibrationFreqsHz.length, -28.0);
+  late final List<double> _leftThresholdsDb =
+      List<double>.filled(DspController.calibrationFreqsHz.length, -28.0);
+  late final List<double> _rightThresholdsDb =
+      List<double>.filled(DspController.calibrationFreqsHz.length, -28.0);
 
   int get _freqCount => DspController.calibrationFreqsHz.length;
   int get _totalSteps => _freqCount * 2;
@@ -3073,7 +4421,8 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
     if (_tonePlaying) {
       await _stopTone();
     }
-    final sum = _leftThresholdsDb.fold(0.0, (a, b) => a + b) + _rightThresholdsDb.fold(0.0, (a, b) => a + b);
+    final sum =
+        _leftThresholdsDb.fold(0.0, (a, b) => a + b) + _rightThresholdsDb.fold(0.0, (a, b) => a + b);
     final baseline = sum / _totalSteps;
     final leftOffsets = _leftThresholdsDb.map((v) => v - baseline).toList();
     final rightOffsets = _rightThresholdsDb.map((v) => v - baseline).toList();
@@ -3093,7 +4442,7 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
       backgroundColor: p.cardBg,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: p.borderLine),
       ),
       child: ConstrainedBox(
@@ -3127,12 +4476,23 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
                     ),
                     child: Text(
                       'Step ${_stepIndex + 1} / $_totalSteps',
-                      style: studioMonoStyle(fontSize: 11, color: p.cyanAccent, fontWeight: FontWeight.w700),
+                      style: studioMonoStyle(fontSize: 11, color: p.cyanAccent),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
+              // Progress indicator bar
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (_stepIndex + 1) / _totalSteps,
+                  minHeight: 4,
+                  backgroundColor: p.sliderTrackBg,
+                  color: earColor,
+                ),
+              ),
+              const SizedBox(height: 8),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
@@ -3171,7 +4531,7 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
                                   ),
                                 ),
                                 Text(freqLabel, style: studioMonoStyle(fontSize: 20, fontWeight: FontWeight.w800, color: p.textPrimary)),
-                                Text('${_currentLevelDb.toStringAsFixed(0)} dBFS', style: studioMonoStyle(fontSize: 14, color: p.emeraldOk, fontWeight: FontWeight.w700)),
+                                Text('${_currentLevelDb.toStringAsFixed(0)} dBFS', style: studioMonoStyle(fontSize: 14, color: p.emeraldOk)),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -3182,12 +4542,17 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
                               children: [
                                 FilledButton.tonalIcon(
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: _tonePlaying ? p.coralPeak.withValues(alpha: 0.2) : p.cyanAccent.withValues(alpha: 0.18),
+                                    backgroundColor: _tonePlaying
+                                        ? p.coralPeak.withValues(alpha: 0.2)
+                                        : p.cyanAccent.withValues(alpha: 0.18),
                                     foregroundColor: _tonePlaying ? p.coralPeak : p.cyanAccent,
                                   ),
                                   onPressed: _tonePlaying ? _stopTone : _playCurrentTone,
                                   icon: Icon(_tonePlaying ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 18),
-                                  label: Text(_tonePlaying ? 'Stop Tone' : 'Play Pure Tone', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  label: Text(
+                                    _tonePlaying ? 'Stop Tone' : 'Play Pure Tone',
+                                    style: const TextStyle(fontWeight: FontWeight.w800),
+                                  ),
                                 ),
                                 OutlinedButton(
                                   onPressed: () => _setLevel(_currentLevelDb - 3.0),
@@ -3216,13 +4581,20 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
                         runSpacing: 6,
                         children: List.generate(_totalSteps, (idx) {
                           final f = DspController.calibrationFreqsHz[idx % _freqCount];
-                          final label = '${idx < _freqCount ? "L" : "R"} ${f >= 1000 ? "${(f / 1000).toStringAsFixed(f % 1000 == 0 ? 0 : 1)}k" : "${f.round()}"}';
+                          final label =
+                              '${idx < _freqCount ? "L" : "R"} ${f >= 1000 ? "${(f / 1000).toStringAsFixed(f % 1000 == 0 ? 0 : 1)}k" : "${f.round()}"}';
                           final selected = idx == _stepIndex;
                           return ChoiceChip(
                             visualDensity: VisualDensity.compact,
                             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                            label: Text(label, style: studioMonoStyle(fontSize: 10.5, color: selected ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary)),
+                            label: Text(
+                              label,
+                              style: studioMonoStyle(
+                                fontSize: 10.5,
+                                color: selected ? p.onAccent : p.textPrimary,
+                              ),
+                            ),
                             selected: selected,
                             selectedColor: idx < _freqCount ? p.cyanAccent : p.indigoAccent,
                             backgroundColor: p.bgCanvas,
@@ -3264,7 +4636,7 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
                         ),
                       if (_stepIndex < _totalSteps - 1)
                         FilledButton(
-                          style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
+                          style: FilledButton.styleFrom(backgroundColor: p.cyanAccent, foregroundColor: p.onAccent),
                           onPressed: () {
                             setState(() => _stepIndex++);
                             if (_tonePlaying) _playCurrentTone();
@@ -3273,7 +4645,7 @@ class _AudiogramWizardDialogState extends State<_AudiogramWizardDialog> {
                         )
                       else
                         FilledButton.icon(
-                          style: FilledButton.styleFrom(backgroundColor: p.emeraldOk, foregroundColor: p.isDark ? p.bgCanvas : Colors.white),
+                          style: FilledButton.styleFrom(backgroundColor: p.emeraldOk, foregroundColor: p.onAccent),
                           onPressed: _finish,
                           icon: const Icon(Icons.check_rounded, size: 17),
                           label: const Text('Apply Calibration'),
@@ -3307,13 +4679,13 @@ class _BrandLogoPainter extends CustomPainter {
     final cy = size.height / 2;
     final barPaint = Paint()
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 2.8;
+      ..strokeWidth = 2.6;
 
-    final baseHeights = [0.26, 0.52, 0.72, 0.44, 0.60];
-    final startX = cx - 9.0;
+    const baseHeights = [0.26, 0.52, 0.72, 0.44, 0.60];
+    final startX = cx - 8.4;
     for (int i = 0; i < baseHeights.length; i++) {
       final mod = isLive ? (0.85 + 0.25 * math.sin(pulsePhase * math.pi + i * 0.9)) : 1.0;
-      final x = startX + i * 4.5;
+      final x = startX + i * 4.2;
       final h = size.height * baseHeights[i] * 0.54 * mod;
       barPaint.color = i == 2 ? palette.cyanAccent : (i == 1 || i == 3 ? palette.skyAccent : palette.textPrimary);
       canvas.drawLine(Offset(x, cy - h), Offset(x, cy + h), barPaint);
@@ -3354,113 +4726,87 @@ class _AutoEqFinderSheetState extends State<_AutoEqFinderSheet> {
   Widget build(BuildContext context) {
     final p = widget.palette;
     final results = searchAutoEqCatalog(_queryCtrl.text);
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.72,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Offline AutoEQ Headphone Finder', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
-            const SizedBox(height: 4),
-            Text(
-              'Search ${kOfflineAutoEqCatalog.length} bundled Harman/neutral headphone & IEM profiles (100% offline)',
-              style: TextStyle(fontSize: 11, color: p.textMuted),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                ChoiceChip(
-                  label: Text(
-                    'PostEQ Correction Stack',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: _applyToPostEq ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                    ),
-                  ),
-                  selected: _applyToPostEq,
-                  selectedColor: p.emeraldOk,
-                  backgroundColor: p.bgCanvas,
-                  side: BorderSide(color: p.borderLine),
-                  onSelected: (_) => setState(() => _applyToPostEq = true),
-                ),
-                ChoiceChip(
-                  label: Text(
-                    'Main EQ Console',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: !_applyToPostEq ? (p.isDark ? p.bgCanvas : Colors.white) : p.textPrimary,
-                    ),
-                  ),
-                  selected: !_applyToPostEq,
-                  selectedColor: p.cyanAccent,
-                  backgroundColor: p.bgCanvas,
-                  side: BorderSide(color: p.borderLine),
-                  onSelected: (_) => setState(() => _applyToPostEq = false),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _queryCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Search Sony, Galaxy Buds, Moondrop, HD 600...',
-                prefixIcon: Icon(Icons.search_rounded),
-                isDense: true,
-                border: OutlineInputBorder(),
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.74,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, MediaQuery.of(context).viewInsets.bottom + 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Offline AutoEQ Headphone Finder', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary)),
+              const SizedBox(height: 3),
+              Text(
+                'Search ${kOfflineAutoEqCatalog.length} bundled Harman/neutral headphone & IEM profiles (100% offline)',
+                style: TextStyle(fontSize: 11, color: p.textMuted),
               ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: results.isEmpty
-                  ? Center(child: Text('No matching headphone found in offline catalog.', style: TextStyle(color: p.textMuted)))
-                  : ListView.separated(
-                      itemCount: results.length,
-                      separatorBuilder: (_, __) => Divider(height: 1, color: p.borderLine),
-                      itemBuilder: (ctx, i) {
-                        final item = results[i];
-                        return ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(item.displayName, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textPrimary)),
-                          subtitle: Text(
-                            '${item.category} • ${item.target} • Preamp ${item.preampDb.toStringAsFixed(1)} dB (${item.bands.length} bands)',
-                            style: TextStyle(fontSize: 11, color: p.textMuted),
-                          ),
-                          trailing: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: _applyToPostEq ? p.emeraldOk : p.cyanAccent,
-                              foregroundColor: p.isDark ? p.bgCanvas : Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
+              const SizedBox(height: 10),
+              _StudioPillBar<bool>(
+                palette: p,
+                compact: true,
+                value: _applyToPostEq,
+                onChanged: (v) => setState(() => _applyToPostEq = v),
+                items: [
+                  _PillItem(value: true, label: 'PostEQ Correction Stack', accent: p.emeraldOk),
+                  _PillItem(value: false, label: 'Main EQ Console', accent: p.cyanAccent),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _queryCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Search Sony, Galaxy Buds, Moondrop, HD 600…',
+                  prefixIcon: Icon(Icons.search_rounded),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: results.isEmpty
+                    ? Center(child: Text('No matching headphone found in offline catalog.', style: TextStyle(color: p.textMuted)))
+                    : ListView.separated(
+                        itemCount: results.length,
+                        separatorBuilder: (_, __) => Divider(height: 1, color: p.borderLine),
+                        itemBuilder: (ctx, i) {
+                          final item = results[i];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(item.displayName, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                            subtitle: Text(
+                              '${item.category} • ${item.target} • Preamp ${item.preampDb.toStringAsFixed(1)} dB (${item.bands.length} bands)',
+                              style: TextStyle(fontSize: 11, color: p.textMuted),
                             ),
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              if (_applyToPostEq) {
-                                widget.dsp.applyToCorrectionLayer(item.displayName, item.toDspConfig());
-                              } else {
-                                widget.dsp.applyConfigMap(
-                                  item.toDspConfig(),
-                                  preserveRoutingPrefs: true,
-                                  presetName: item.displayName,
+                            trailing: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _applyToPostEq ? p.emeraldOk : p.cyanAccent,
+                                foregroundColor: p.onAccent,
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                                if (_applyToPostEq) {
+                                  widget.dsp.applyToCorrectionLayer(item.displayName, item.toDspConfig());
+                                } else {
+                                  widget.dsp.applyConfigMap(
+                                    item.toDspConfig(),
+                                    preserveRoutingPrefs: true,
+                                    presetName: item.displayName,
+                                  );
+                                }
+                                widget.onApplied(
+                                  _applyToPostEq ? '${item.displayName} (PostEQ Stack)' : item.displayName,
                                 );
-                              }
-                              widget.onApplied(
-                                _applyToPostEq ? '${item.displayName} (PostEQ Stack)' : item.displayName,
-                              );
-                            },
-                            child: Text(_applyToPostEq ? 'Stack' : 'Apply', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
+                              },
+                              child: Text(_applyToPostEq ? 'Stack' : 'Apply', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

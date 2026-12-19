@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soundforge_mobile/ai_sound_tuner.dart';
 import 'package:soundforge_mobile/autoeq_catalog.dart';
 import 'package:soundforge_mobile/dsp_engine.dart';
+import 'package:soundforge_mobile/eq_curve_widget.dart';
 import 'package:soundforge_mobile/main.dart';
 import 'package:soundforge_mobile/studio_theme.dart';
 
@@ -1030,6 +1031,90 @@ void main() {
     expect(find.text('ERR'), findsOneWidget);
     expect(find.text('ON'), findsNothing);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    dsp.dispose();
+  });
+
+  testWidgets('31-Band EQ pill navigation shows only Bass, Mids, or Highs bands exclusively', (WidgetTester tester) async {
+    final dsp = DspController();
+    await tester.pumpWidget(SoundForgeApp(dsp: dsp));
+    await tester.pump();
+
+    // Switch to 31-Band console
+    await tester.tap(find.text('31-Band'));
+    await tester.pumpAndSettle();
+
+    // Three primary frequency pills render with their frequency ranges
+    expect(find.text('Bass • 20–200 Hz (11 bands)'), findsOneWidget);
+    expect(find.text('Mids'), findsOneWidget);
+    expect(find.text('Highs'), findsOneWidget);
+
+    // Bass bands are visible (including ISO 31.5 Hz); Mids & Highs bands stay hidden
+    expect(find.bySemanticsLabel('20 Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('31.5 Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('200 Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('250 Hz EQ Band'), findsNothing);
+    expect(find.bySemanticsLabel('1k Hz EQ Band'), findsNothing);
+    expect(find.bySemanticsLabel('20k Hz EQ Band'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'Hz EQ Band')), findsNWidgets(11));
+
+    // Switch to Mids pill -> only 10 mid bands visible
+    await tester.tap(find.text('Mids'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mids • 250–2k Hz (10 bands)'), findsOneWidget);
+    expect(find.bySemanticsLabel('250 Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('1.25k Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('2k Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('31.5 Hz EQ Band'), findsNothing);
+    expect(find.bySemanticsLabel('2.5k Hz EQ Band'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'Hz EQ Band')), findsNWidgets(10));
+
+    // Switch to Highs pill -> only 10 high bands visible
+    await tester.tap(find.text('Highs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Highs • 2.5–20k Hz (10 bands)'), findsOneWidget);
+    expect(find.bySemanticsLabel('2.5k Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('3.15k Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('12.5k Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('20k Hz EQ Band'), findsOneWidget);
+    expect(find.bySemanticsLabel('250 Hz EQ Band'), findsNothing);
+    expect(find.bySemanticsLabel('200 Hz EQ Band'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(r'Hz EQ Band')), findsNWidgets(10));
+
+    // Verify ISO frequency grouping covers all 31 bands with zero overlap/gaps
+    final bassCount = DspController.freqs31.where(EqBandGroup.bass.containsFreq).length;
+    final midsCount = DspController.freqs31.where(EqBandGroup.mids.containsFreq).length;
+    final highsCount = DspController.freqs31.where(EqBandGroup.highs.containsFreq).length;
+    expect(bassCount, equals(11));
+    expect(midsCount, equals(10));
+    expect(highsCount, equals(10));
+    expect(bassCount + midsCount + highsCount, equals(31));
+
+    // Narrow mobile screen (320px wide) layout check across all 5 tabs & Quick Settings sheet
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    await tester.pumpAndSettle();
+    expect(find.text('Highs • 2.5–20k Hz (10 bands)'), findsOneWidget);
+
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bass'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dynamics'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Presets'));
+    await tester.pumpAndSettle();
+
+    // Quick settings bottom sheet opens cleanly from header menu button
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Studio Quick Settings'), findsOneWidget);
+    expect(find.text('System Audio / Dolby EQ'), findsOneWidget);
+    expect(find.text('About & License'), findsOneWidget);
+
+    await tester.binding.setSurfaceSize(null);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     dsp.dispose();

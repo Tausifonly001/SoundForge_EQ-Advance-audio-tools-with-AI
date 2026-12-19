@@ -1,5 +1,6 @@
 // SoundForge EQ — Copyright (c) 2026 Tausifonly001 — All Rights Reserved.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'ai_sound_tuner.dart';
 import 'dsp_engine.dart';
 import 'studio_theme.dart';
@@ -123,15 +124,28 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final preset = findAiProviderPreset(_providerId);
     final msgs = _dsp.aiMessages;
 
-    return Theme(
-      data: p.toThemeData(),
-      child: Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: p.isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: p.isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: p.navBg,
+        systemNavigationBarIconBrightness: p.isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: Theme(
+        data: p.toThemeData(),
+        child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: p.bgCanvas,
         drawer: _buildHistoryDrawer(p),
         appBar: AppBar(
           backgroundColor: p.cardBg,
           surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Container(height: 1, color: p.borderLine),
+          ),
           leading: IconButton(
             tooltip: 'Back to Studio',
             icon: Icon(Icons.arrow_back_rounded, color: p.textPrimary),
@@ -244,6 +258,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -349,12 +364,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Widget _buildSetupPanel(StudioPalette p, AiProviderPreset preset) {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: p.cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.borderLine),
-      ),
+      padding: const EdgeInsets.all(14),
+      decoration: p.cardDecoration(elevated: true, radius: 18),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.48),
         child: SingleChildScrollView(
@@ -367,7 +378,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   Expanded(
                     child: Text(
                       '1. Provider Chunein  •  2. API Key Dalein',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.textPrimary),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: p.textPrimary),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -570,26 +581,27 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   Widget _buildEmptyChatWelcome(StudioPalette p) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
       children: [
         Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [p.cardBgHi, p.cardBg],
-            ),
-            border: Border.all(color: p.borderLine),
-          ),
+          padding: const EdgeInsets.all(16),
+          decoration: p.cardDecoration(elevated: true, borderColor: p.cyanAccent.withValues(alpha: 0.3), radius: 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(Icons.graphic_eq_rounded, size: 19, color: p.cyanAccent),
-                  const SizedBox(width: 8),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: p.cyanAccent.withValues(alpha: p.isDark ? 0.14 : 0.11),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: p.cyanAccent.withValues(alpha: 0.3)),
+                    ),
+                    child: Icon(Icons.auto_awesome_rounded, size: 19, color: p.cyanAccent),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'SoundForge AI Acoustic Engineer',
@@ -598,20 +610,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Text(
                 'Yeh poori conversation yaad rakhta hai aur app ke sare settings access kar sakta hai: 7/10/12/31-band EQ, Bass Tuner, 3-Band MBC & Gate, Virtualizer, Equal-Loudness, Headphone AutoEQ Stack, Themes aur Presets.',
-                style: TextStyle(fontSize: 12, height: 1.4, color: p.textMuted),
+                style: TextStyle(fontSize: 12.2, height: 1.44, color: p.textMuted),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Shuru karne ke liye kuch poochein ya tap karein:',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textPrimary),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 8),
+          child: Text('QUICK PROMPTS', style: p.sectionLabelStyle),
         ),
-        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -624,11 +635,21 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ('Party Speaker + Save', 'Speaker par full punchy loud volume set karo bina distortion ke aur Party Mix naam se save karo'),
               ('Podcast Crisp + Noise Gate', 'Voice aur podcast clear karo aur background hiss hatane ke liye noise gate set karo'),
             ])
-              ActionChip(
-                backgroundColor: p.cardBg,
-                side: BorderSide(color: p.borderLine),
-                label: Text(item.$1, style: TextStyle(fontSize: 11.5, color: p.textPrimary)),
-                onPressed: () => setState(() => _promptCtrl.text = item.$2),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _promptCtrl.text = item.$2),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: p.cardBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.borderLine),
+                  ),
+                  child: Text(
+                    item.$1,
+                    style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: p.textPrimary),
+                  ),
+                ),
               ),
           ],
         ),
@@ -783,9 +804,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   Widget _buildComposerBar(StudioPalette p) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
       decoration: BoxDecoration(
-        color: p.cardBg,
+        color: p.navBg,
         border: Border(top: BorderSide(color: p.borderLine)),
       ),
       child: Row(
@@ -801,13 +822,18 @@ class _AiChatScreenState extends State<AiChatScreen> {
               style: TextStyle(fontSize: 13.5, color: p.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Follow-up ya naya prompt likhein (Hinglish/English)...',
-                filled: true,
-                fillColor: p.bgCanvas,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(18),
                   borderSide: BorderSide(color: p.borderLine),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(color: p.borderLine),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(color: p.cyanAccent, width: 1.5),
                 ),
               ),
             ),
@@ -816,7 +842,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: p.cyanAccent,
-              foregroundColor: p.isDark ? p.bgCanvas : Colors.white,
+              foregroundColor: p.onAccent,
               shape: const CircleBorder(),
               padding: const EdgeInsets.all(12),
               minimumSize: const Size(44, 44),
