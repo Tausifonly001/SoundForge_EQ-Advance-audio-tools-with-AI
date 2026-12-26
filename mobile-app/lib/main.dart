@@ -11,6 +11,7 @@ import 'dsp_engine.dart';
 import 'eq_curve_widget.dart';
 import 'precision_sliders.dart';
 import 'studio_theme.dart';
+import 'support_developer_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -658,6 +659,18 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                   onTap: () {
                     Navigator.pop(ctx);
                     _dsp.openSystemEqSettings();
+                  },
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.favorite_outline_rounded, color: p.cyanAccent),
+                  title: Text('Support the Developer', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                  subtitle: Text('Optional voluntary tip (India UPI / Global)', style: TextStyle(fontSize: 11.5, color: p.textMuted)),
+                  trailing: Icon(Icons.chevron_right_rounded, size: 18, color: p.textMuted),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openSupportDeveloperScreen();
                   },
                 ),
                 ListTile(
@@ -3903,6 +3916,10 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 ),
               ),
               TextButton(
+                onPressed: _openSupportDeveloperScreen,
+                child: Text('Support', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.skyAccent)),
+              ),
+              TextButton(
                 onPressed: _openAboutCopyrightDialog,
                 child: Text('License', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.cyanAccent)),
               ),
@@ -4010,6 +4027,14 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             child: const Text('Close', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openSupportDeveloperScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SupportDeveloperScreen(palette: _p),
       ),
     );
   }

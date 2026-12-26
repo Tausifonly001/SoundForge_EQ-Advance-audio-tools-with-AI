@@ -1,0 +1,396 @@
+# SoundForge EQ — Automated Android Build & GitHub Release Workflow
+# Copyright © 2026 Tausifonly001 — All Rights Reserved.
+#
+# Optional GitHub Repository Secrets (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64   Base64-encoded .jks/.keystore file (required for v* tags)
+#   ANDROID_KEYSTORE_PASSWORD Keystore store password
+#   ANDROID_KEY_ALIAS         Signing key alias inside the keystore
+#   ANDROID_KEY_PASSWORD      Signing key password
+#
+# Optional GitHub Repository Variables (Settings → Secrets and variables → Actions → Variables):
+#   SOUNDFORGE_UPI_ID         Override centralized UPI ID in support_developer.dart
+#   SOUNDFORGE_UPI_NAME       Override display name in support_developer.dart
+#   SOUNDFORGE_BMC_URL        Override Buy Me a Coffee URL in support_developer.dart
+
+name: Android Build & Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile-app/**'
+      - '.github/workflows/android-release.yml'
+      - '!mobile-app/**/*.md'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish APK to GitHub Releases'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build-and-release:
+    name: Build, Test & Publish Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          FULL_SHA: ${{ github.sha }}
+          INPUT_PUBLISH: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+
+          RAW_VERSION="$(grep -E '^version:[[:space:]]*' mobile-app/pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*([^[:space:]#]+).*/\1/')"
+          if [[ -z "$RAW_VERSION" ]]; then
+            echo "::error file=mobile-app/pubspec.yaml::Could not read 'version:' from mobile-app/pubspec.yaml."
+            exit 1
+          fi
+
+          if [[ "$RAW_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\+([0-9]+)$ ]]; then
+            VERSION_NAME="${BASH_REMATCH[1]}"
+            VERSION_CODE="${BASH_REMATCH[3]}"
+          elif [[ "$RAW_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            VERSION_NAME="${BASH_REMATCH[1]}"
+            VERSION_CODE="1"
+          else
+            echo "::error file=mobile-app/pubspec.yaml::Invalid Flutter version format '$RAW_VERSION'. Expected e.g. 1.0.0+1."
+            exit 1
+          fi
+
+          SHORT_SHA="${FULL_SHA:0:7}"
+
+          if [[ "$REF_TYPE" == "tag" && "$REF_NAME" == v* ]]; then
+            IS_TAG="true"
+            EXPECTED_TAG="v${VERSION_NAME}"
+            if [[ "$REF_NAME" != "$EXPECTED_TAG" ]]; then
+              echo "::error::Tag '${REF_NAME}' does not match mobile-app/pubspec.yaml version '${EXPECTED_TAG}' (${RAW_VERSION}). Update pubspec.yaml version before tagging."
+              exit 1
+            fi
+            RELEASE_TAG="$REF_NAME"
+            RELEASE_NAME="SoundForge EQ ${REF_NAME}"
+            VERSIONED_APK_NAME="SoundForge-EQ-v${VERSION_NAME}-b${VERSION_CODE}.apk"
+            SHOULD_PUBLISH="true"
+          else
+            IS_TAG="false"
+            RELEASE_TAG="latest"
+            RELEASE_NAME="SoundForge EQ Latest (v${VERSION_NAME}+${VERSION_CODE} • ${SHORT_SHA})"
+            VERSIONED_APK_NAME="SoundForge-EQ-v${VERSION_NAME}-b${VERSION_CODE}-${SHORT_SHA}.apk"
+            if [[ "$EVENT_NAME" == "workflow_dispatch" && "$INPUT_PUBLISH" == "false" ]]; then
+              SHOULD_PUBLISH="false"
+            else
+              SHOULD_PUBLISH="true"
+            fi
+          fi
+
+          {
+            echo "version_name=${VERSION_NAME}"
+            echo "version_code=${VERSION_CODE}"
+            echo "raw_version=${RAW_VERSION}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "is_tag=${IS_TAG}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "release_name=${RELEASE_NAME}"
+            echo "versioned_apk_name=${VERSIONED_APK_NAME}"
+            echo "stable_apk_name=SoundForge-EQ.apk"
+            echo "should_publish=${SHOULD_PUBLISH}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved build: ${RAW_VERSION} (${SHORT_SHA}) -> tag=${RELEASE_TAG}, apk=${VERSIONED_APK_NAME}, publish=${SHOULD_PUBLISH}"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: 'mobile-app/android/**/*.gradle*'
+
+      - name: Set up Flutter 3.29.3
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.29.3'
+          cache: true
+          cache-key: 'flutter-:os:-:channel:-:version:-:arch:-:hash:'
+
+      - name: Install Flutter dependencies
+        working-directory: mobile-app
+        run: flutter pub get
+
+      - name: Run Flutter static analysis
+        working-directory: mobile-app
+        run: flutter analyze
+
+      - name: Run Flutter unit & widget tests
+        working-directory: mobile-app
+        run: flutter test
+
+      - name: Configure Android signing from GitHub Secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          IS_TAG: ${{ steps.meta.outputs.is_tag }}
+        run: |
+          set -euo pipefail
+
+          MISSING=()
+          [[ -z "$KEYSTORE_B64" ]] && MISSING+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "$STORE_PASSWORD" ]] && MISSING+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -z "$KEY_ALIAS" ]] && MISSING+=("ANDROID_KEY_ALIAS")
+          [[ -z "$KEY_PASSWORD" ]] && MISSING+=("ANDROID_KEY_PASSWORD")
+
+          if (( ${#MISSING[@]} == 0 )); then
+            KEYSTORE_PATH="${RUNNER_TEMP}/soundforge-release.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+
+            if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+              rm -f "$KEYSTORE_PATH"
+              echo "::error::Failed to verify Android keystore with ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS. Check your GitHub Secrets."
+              exit 1
+            fi
+
+            cat > mobile-app/android/key.properties <<EOF
+          storePassword=${STORE_PASSWORD}
+          keyPassword=${KEY_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          storeFile=${KEYSTORE_PATH}
+          EOF
+            chmod 600 mobile-app/android/key.properties
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "label=Release Keystore (Verified)" >> "$GITHUB_OUTPUT"
+            echo "Release signing configured securely from GitHub Secrets."
+          elif (( ${#MISSING[@]} < 4 )); then
+            echo "::error::Incomplete Android signing secrets. Missing: ${MISSING[*]}. Configure all 4 secrets or remove all of them for temporary debug signing on main."
+            exit 1
+          elif [[ "$IS_TAG" == "true" ]]; then
+            echo "::error::Version tag releases require all 4 Android signing secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+            exit 1
+          else
+            echo "::warning::Android signing secrets are not configured yet; building a debug-signed APK for rolling 'latest' release. Add the 4 ANDROID_* secrets in repository Settings to enable release signing."
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "label=Debug Fallback (Signing Secrets Not Set)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android release APK
+        id: build
+        working-directory: mobile-app
+        env:
+          VAR_UPI_ID: ${{ vars.SOUNDFORGE_UPI_ID }}
+          VAR_UPI_NAME: ${{ vars.SOUNDFORGE_UPI_NAME }}
+          VAR_BMC_URL: ${{ vars.SOUNDFORGE_BMC_URL }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+        run: |
+          set -euo pipefail
+
+          DART_DEFINES=()
+          [[ -n "$VAR_UPI_ID" ]] && DART_DEFINES+=("--dart-define=SOUNDFORGE_UPI_ID=${VAR_UPI_ID}")
+          [[ -n "$VAR_UPI_NAME" ]] && DART_DEFINES+=("--dart-define=SOUNDFORGE_UPI_NAME=${VAR_UPI_NAME}")
+          [[ -n "$VAR_BMC_URL" ]] && DART_DEFINES+=("--dart-define=SOUNDFORGE_BMC_URL=${VAR_BMC_URL}")
+
+          flutter build apk --release \
+            --build-name="$VERSION_NAME" \
+            --build-number="$VERSION_CODE" \
+            ${DART_DEFINES[@]+"${DART_DEFINES[@]}"}
+
+          APK_SRC="build/app/outputs/flutter-apk/app-release.apk"
+          if [[ ! -f "$APK_SRC" ]]; then
+            echo "::error::Expected APK not found at mobile-app/${APK_SRC}."
+            exit 1
+          fi
+
+      - name: Verify APK signature & prepare release assets
+        id: package
+        env:
+          VERSIONED_APK_NAME: ${{ steps.meta.outputs.versioned_apk_name }}
+          STABLE_APK_NAME: ${{ steps.meta.outputs.stable_apk_name }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          set -euo pipefail
+
+          APK_SRC="mobile-app/build/app/outputs/flutter-apk/app-release.apk"
+          mkdir -p dist
+          cp "$APK_SRC" "dist/${VERSIONED_APK_NAME}"
+          cp "$APK_SRC" "dist/${STABLE_APK_NAME}"
+
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1 || true)"
+          if [[ -n "$APKSIGNER" ]]; then
+            "$APKSIGNER" verify --print-certs "dist/${VERSIONED_APK_NAME}"
+          elif [[ "$SIGNING_MODE" == "release" ]]; then
+            echo "::error::apksigner not found in ANDROID_HOME/build-tools to verify release signature."
+            exit 1
+          else
+            echo "::warning::apksigner not found; skipped signature inspection on debug fallback APK."
+          fi
+
+          (cd dist && sha256sum "$VERSIONED_APK_NAME" "$STABLE_APK_NAME" > SHA256SUMS.txt)
+          SHA256="$(sha256sum "dist/${VERSIONED_APK_NAME}" | awk '{print $1}')"
+          SIZE_BYTES="$(stat -c%s "dist/${VERSIONED_APK_NAME}")"
+          SIZE_MIB="$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')"
+
+          {
+            echo "sha256=${SHA256}"
+            echo "size_bytes=${SIZE_BYTES}"
+            echo "size_mib=${SIZE_MIB}"
+          } >> "$GITHUB_OUTPUT"
+
+          cat dist/SHA256SUMS.txt
+
+      - name: Clean up signing credentials
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/soundforge-release.jks" mobile-app/android/key.properties
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoundForge-EQ-${{ steps.meta.outputs.release_tag }}-${{ steps.meta.outputs.short_sha }}
+          path: |
+            dist/${{ steps.meta.outputs.versioned_apk_name }}
+            dist/${{ steps.meta.outputs.stable_apk_name }}
+            dist/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Update rolling 'latest' tag & prune old versioned APKs
+        if: steps.meta.outputs.is_tag == 'false' && steps.meta.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FULL_SHA: ${{ github.sha }}
+          VERSIONED_APK_NAME: ${{ steps.meta.outputs.versioned_apk_name }}
+        run: |
+          set -euo pipefail
+
+          # Keep the rolling 'latest' tag pointed at the exact commit built by this run
+          git tag -f latest "$FULL_SHA"
+          git push --force origin refs/tags/latest
+
+          # Remove stale SoundForge-EQ-v*.apk assets from the rolling 'latest' release so only the newest build remains
+          if gh release view latest --repo "$REPO" > /dev/null 2>&1; then
+            mapfile -t OLD_ASSETS < <(gh release view latest --repo "$REPO" --json assets --jq '.assets[].name | select(startswith("SoundForge-EQ-v") and endswith(".apk"))')
+            for asset in "${OLD_ASSETS[@]}"; do
+              if [[ "$asset" != "$VERSIONED_APK_NAME" ]]; then
+                echo "Deleting stale asset from 'latest' release: ${asset}"
+                gh release delete-asset latest "$asset" --repo "$REPO" --yes || true
+              fi
+            done
+          fi
+
+      - name: Compose release notes
+        if: steps.meta.outputs.should_publish == 'true'
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          SIGNING_LABEL: ${{ steps.signing.outputs.label }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+          VERSIONED_APK_NAME: ${{ steps.meta.outputs.versioned_apk_name }}
+          STABLE_APK_NAME: ${{ steps.meta.outputs.stable_apk_name }}
+          SIZE_MIB: ${{ steps.package.outputs.size_mib }}
+          SIZE_BYTES: ${{ steps.package.outputs.size_bytes }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+
+          SIGNING_NOTE=""
+          if [[ "$SIGNING_MODE" != "release" ]]; then
+            SIGNING_NOTE=$'\n> **Warning:** This build is **debug-signed** because repository signing secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) are not configured yet. Do not use it for Play Store distribution; switching to a release keystore later will require a clean reinstall.\n'
+          fi
+
+          cat > "${RUNNER_TEMP}/release-notes.md" <<EOF
+          ## SoundForge EQ Android Build (\`v${VERSION_NAME}+${VERSION_CODE}\`)
+          ${SIGNING_NOTE}
+          | Field | Value |
+          | --- | --- |
+          | Version | \`${VERSION_NAME}\` (build \`${VERSION_CODE}\`) |
+          | Commit | \`${SHORT_SHA}\` |
+          | Signing | ${SIGNING_LABEL} |
+          | Versioned APK | \`${VERSIONED_APK_NAME}\` |
+          | Stable Download | \`${STABLE_APK_NAME}\` |
+          | Size | \`${SIZE_MIB} MiB\` (\`${SIZE_BYTES}\` bytes) |
+          | SHA-256 | \`${SHA256}\` |
+          | Requirements | Android 8.0+ (API 26+; full \`DynamicsProcessing\` DSP on Android 9+ / API 28+) |
+
+          ### Install
+          Download **\`${STABLE_APK_NAME}\`** (or the versioned APK), open it on your Android device, and allow *"Install unknown apps"* if prompted. Verify integrity anytime against \`SHA256SUMS.txt\`.
+          EOF
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_publish == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: ${{ steps.meta.outputs.release_name }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          draft: false
+          prerelease: false
+          make_latest: 'true'
+          fail_on_unmatched_files: true
+          generate_release_notes: ${{ steps.meta.outputs.is_tag == 'true' }}
+          files: |
+            dist/${{ steps.meta.outputs.versioned_apk_name }}
+            dist/${{ steps.meta.outputs.stable_apk_name }}
+            dist/SHA256SUMS.txt
+
+      - name: Write job summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          RAW_VERSION: ${{ steps.meta.outputs.raw_version }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          SIGNING_LABEL: ${{ steps.signing.outputs.label }}
+          VERSIONED_APK_NAME: ${{ steps.meta.outputs.versioned_apk_name }}
+          SIZE_MIB: ${{ steps.package.outputs.size_mib }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          SHOULD_PUBLISH: ${{ steps.meta.outputs.should_publish }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "## Android Build & Release Summary"
+            echo ""
+            echo "- **Result:** \`${JOB_STATUS}\`"
+            echo "- **Version:** \`${RAW_VERSION:-unknown}\` (\`${SHORT_SHA:-unknown}\`)"
+            echo "- **Signing:** ${SIGNING_LABEL:-not reached}"
+            if [[ -n "${VERSIONED_APK_NAME:-}" && -n "${SHA256:-}" ]]; then
+              echo "- **APK:** \`${VERSIONED_APK_NAME}\` (${SIZE_MIB} MiB)"
+              echo "- **SHA-256:** \`${SHA256}\`"
+            fi
+            if [[ "$JOB_STATUS" == "success" && "$SHOULD_PUBLISH" == "true" ]]; then
+              echo "- **Release:** https://github.com/${REPO}/releases/tag/${RELEASE_TAG}"
+            elif [[ "$JOB_STATUS" != "success" ]]; then
+              echo ""
+              echo "Check the failed step above for the exact \`::error::\` message (analysis, tests, version tag mismatch, keystore secrets, or Gradle build)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

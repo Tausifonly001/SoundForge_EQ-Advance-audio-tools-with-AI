@@ -25,12 +25,11 @@ const WEB_AI_PROVIDERS = [
         id: 'groq',
         label: 'Groq',
         baseUrl: 'https://api.groq.com/openai/v1',
-        defaultModel: 'llama-3.3-70b-versatile',
+        defaultModel: 'openai/gpt-oss-120b',
         suggestedModels: [
-            'llama-3.3-70b-versatile',
-            'llama-3.1-8b-instant',
-            'meta-llama/llama-4-scout-17b-16e-instruct',
-            'qwen/qwen3-32b',
+            'openai/gpt-oss-120b',
+            'openai/gpt-oss-20b',
+            'qwen/qwen3.8-27b',
         ],
         hint: 'Bas apni Groq key dalein (console.groq.com/keys) — best model khud select hoga',
         extraHeaders: {},
@@ -76,6 +75,72 @@ const WEB_AI_PROVIDERS = [
 
 const AI_VAULT_STORAGE_KEY = 'soundforge_web_ai_vault_v1';
 const AI_CHATS_STORAGE_KEY = 'soundforge_web_ai_chats_v1';
+
+// Retired Groq models mapped to Groq's current supported replacements (as of Dec 2026).
+const GROQ_MODEL_MIGRATIONS = {
+    'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+    'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+    'meta-llama/llama-4-scout-17b-16e-instruct': 'openai/gpt-oss-120b',
+    'qwen/qwen3-32b': 'openai/gpt-oss-120b',
+    'qwen/qwen3.6-27b': 'qwen/qwen3.8-27b',
+};
+
+function isGroqEndpoint(providerId, baseUrl) {
+    if (String(providerId || '').trim().toLowerCase() === 'groq') return true;
+    try {
+        const u = new URL(String(baseUrl || '').trim());
+        return u.hostname.toLowerCase() === 'api.groq.com';
+    } catch {
+        return false;
+    }
+}
+
+function isDeprecatedGroqModel(modelId) {
+    return Object.prototype.hasOwnProperty.call(GROQ_MODEL_MIGRATIONS, String(modelId || '').trim());
+}
+
+function migrateDeprecatedWebAiModel(cfg) {
+    const providerId = String(cfg?.providerId || 'openrouter').trim();
+    const preset = findWebAiProvider(providerId);
+    const baseUrl = String(cfg?.baseUrl || preset.baseUrl).trim();
+    const autoSelectModel = typeof cfg?.autoSelectModel === 'boolean' ? cfg.autoSelectModel : providerId !== 'custom';
+    const rawModel = String(cfg?.model || '').trim();
+    const apiKey = String(cfg?.apiKey || '').trim();
+
+    let model = rawModel || preset.defaultModel;
+    let migrated = false;
+    let previousModel = null;
+    let notice = null;
+
+    if (isGroqEndpoint(providerId, baseUrl) && isDeprecatedGroqModel(rawModel)) {
+        const replacement = GROQ_MODEL_MIGRATIONS[rawModel];
+        model = replacement;
+        migrated = true;
+        previousModel = rawModel;
+        notice = autoSelectModel
+            ? `Saved Groq model "${rawModel}" was shut down and updated to "${replacement}".`
+            : `Your manually selected Groq model "${rawModel}" was shut down and switched to "${replacement}". You can change it in Provider & Key.`;
+    } else if (autoSelectModel && rawModel === 'allam-2-7b') {
+        model = preset.defaultModel;
+        migrated = true;
+        previousModel = rawModel;
+        notice = `Legacy model "${rawModel}" was switched to "${preset.defaultModel}" (Auto-Model).`;
+    }
+
+    return {
+        config: {
+            providerId,
+            baseUrl,
+            model,
+            apiKey,
+            autoSelectModel,
+        },
+        migrated,
+        previousModel,
+        newModel: migrated ? model : null,
+        notice,
+    };
+}
 
 const WEB_GAIN_BEARING_FILTERS = new Set(['peaking', 'lowshelf', 'highshelf']);
 
@@ -197,6 +262,7 @@ class SoundForgeWebAiChatbot {
         this.getPresetNames = options.getPresetNames || (() => []);
         this.onStateChanged = options.onStateChanged || (() => {});
 
+        this.migrationNotice = null;
         this.config = this.loadVaultConfig();
         this.sessions = [];
         this.activeChatId = '';
@@ -205,6 +271,8 @@ class SoundForgeWebAiChatbot {
         this.cachedModelsByEndpoint = {};
         this.lastWorkingModels = {};
         this.isBusy = false;
+        this.isListening = false;
+        this.listeningProgress = null;
         this.lastError = null;
         this.loadChats();
     }
@@ -214,17 +282,14 @@ class SoundForgeWebAiChatbot {
             const raw = localStorage.getItem(AI_VAULT_STORAGE_KEY);
             if (raw) {
                 const j = JSON.parse(raw);
-                const pid = (j.providerId || 'openrouter').trim();
-                const preset = findWebAiProvider(pid);
-                const autoSelect = typeof j.autoSelectModel === 'boolean' ? j.autoSelectModel : pid !== 'custom';
-                const model = (!j.model || (autoSelect && j.model === 'allam-2-7b')) ? preset.defaultModel : j.model;
-                return {
-                    providerId: pid,
-                    baseUrl: (j.baseUrl || preset.baseUrl).trim(),
-                    model,
-                    apiKey: (j.apiKey || '').trim(),
-                    autoSelectModel: autoSelect,
-                };
+                const result = migrateDeprecatedWebAiModel(j);
+                if (result.migrated) {
+                    this.migrationNotice = result.notice;
+                    try {
+                        localStorage.setItem(AI_VAULT_STORAGE_KEY, JSON.stringify(result.config));
+                    } catch { }
+                }
+                return result.config;
             }
         } catch { }
         return {
@@ -234,6 +299,12 @@ class SoundForgeWebAiChatbot {
             apiKey: '',
             autoSelectModel: true,
         };
+    }
+
+    dismissMigrationNotice() {
+        if (!this.migrationNotice) return;
+        this.migrationNotice = null;
+        this.onStateChanged();
     }
 
     saveVaultConfig(next) {
@@ -376,8 +447,8 @@ class SoundForgeWebAiChatbot {
         if (idx >= 0) return idx;
         const l = id.toLowerCase();
         if (l.endsWith(':free')) return 20;
-        if (l.includes('llama-3.3-70b') || l.includes('gemini-2.5') || l.includes('gpt-4o')) return 30;
-        if (l.includes('llama-3.1') || l.includes('qwen') || l.includes('deepseek') || l.includes('mistral')) return 40;
+        if (l.includes('gpt-oss-120b') || l.includes('llama-3.3-70b') || l.includes('gemini-2.5') || l.includes('gpt-4o')) return 30;
+        if (l.includes('gpt-oss-20b') || l.includes('llama-3.1') || l.includes('qwen') || l.includes('deepseek') || l.includes('mistral')) return 40;
         if (l.startsWith('allam')) return 200;
         return 100;
     }
@@ -404,6 +475,7 @@ class SoundForgeWebAiChatbot {
         const decoded = JSON.parse(text);
         if (!decoded || !Array.isArray(decoded.data)) return [];
         const preset = findWebAiProvider(cfg.providerId);
+        const groqEndpoint = isGroqEndpoint(cfg.providerId, cfg.baseUrl);
         const ids = Array.from(new Set(
             decoded.data
                 .map((m) => {
@@ -411,7 +483,7 @@ class SoundForgeWebAiChatbot {
                     if (cfg.providerId === 'gemini' && id.startsWith('models/')) id = id.slice('models/'.length);
                     return id;
                 })
-                .filter((id) => id && !SoundForgeWebAiChatbot.isNonChatModel(id)),
+                .filter((id) => id && !SoundForgeWebAiChatbot.isNonChatModel(id) && !(groqEndpoint && isDeprecatedGroqModel(id))),
         ));
         ids.sort((a, b) => {
             const r = SoundForgeWebAiChatbot.rankModel(a, preset) - SoundForgeWebAiChatbot.rankModel(b, preset);
@@ -438,9 +510,16 @@ class SoundForgeWebAiChatbot {
         return `AI API error (${status})${detail ? `: ${detail}` : ''}`;
     }
 
-    buildStudioContext() {
+    buildStudioContext(audioAnalysis = null) {
         const ae = this.audioEngine;
         const snap = ae.exportPresetData();
+        const analysis = audioAnalysis && typeof audioAnalysis === 'object'
+            ? audioAnalysis
+            : {
+                status: 'not_playing',
+                sampledDurationSec: 0,
+                message: 'No live audio analysis was captured for this request.',
+            };
         return {
             themeMode: this.getThemeMode(),
             bypassed: ae.config.bypassed,
@@ -460,6 +539,7 @@ class SoundForgeWebAiChatbot {
             stereo: snap.stereo,
             enhancer: snap.enhancer,
             savedPresetNames: this.getPresetNames(),
+            audioAnalysis: analysis,
         };
     }
 
@@ -516,10 +596,13 @@ Rules:
 - If user only asks a question (no tuning requested), set "applySettings": false and omit "settings"/"actions".
 - Build on current live settings without wiping unrelated user preferences.
 - Valid band filter "type" values on Web Audio: "peaking", "lowshelf", "highshelf", "highpass", "lowpass", "bandpass", "notch", "allpass" (use gain: 0 for pass/notch/allpass filters).
-- Keep EQ bands in [-18, +18] dB, Q in [0.35, 12.0], bassBoost in [-18, +18] dB, preampDb negative enough to prevent clipping, limiterEnabled: true on heavy boosts.`;
+- Keep EQ bands in [-18, +18] dB, Q in [0.35, 12.0], bassBoost in [-18, +18] dB, preampDb negative enough to prevent clipping, limiterEnabled: true on heavy boosts.
+- Live audio analysis (audioAnalysis in the context above):
+  - If audioAnalysis.status === "ok", use the provided ~10s local summary numbers for input (preAnalyser) and output (postAnalyser) — peakDb, rmsDb, crestFactorDb, and the 9 region levels (20-60Hz .. 8-20kHz, dBFS) — to guide tuning and explain what changed between input and output. Raw audio is never uploaded.
+  - If audioAnalysis.status is "not_playing" or "silent" (or input/output measurements are missing or marked silent), NEVER claim you heard the audio and NEVER invent measurements. Briefly note that no live audio signal was measured, and base your answer only on the prompt and current DSP settings.`;
     }
 
-    async sendMessage(promptText, overrideCfg = null) {
+    async sendMessage(promptText, overrideCfg = null, options = {}) {
         const trimmed = String(promptText || '').trim();
         if (!trimmed) throw new Error('Write a message or tuning request first.');
         const cfg = overrideCfg || this.config;
@@ -548,7 +631,41 @@ Rules:
         this.onStateChanged();
 
         try {
-            const studioCtx = this.buildStudioContext();
+            let audioAnalysis = {
+                status: 'not_playing',
+                sampledDurationSec: 0,
+                message: 'No audio is currently playing (stopped or paused). No input/output measurements were captured.',
+            };
+            const ae = this.audioEngine;
+            if (ae && typeof ae.isAudioActivelyPlaying === 'function' && ae.isAudioActivelyPlaying() && typeof ae.sampleAudioSummary === 'function') {
+                const durationMs = Number.isFinite(options.listenDurationMs) ? options.listenDurationMs : 10000;
+                const intervalMs = Number.isFinite(options.listenIntervalMs) ? options.listenIntervalMs : 200;
+                const totalSec = Math.max(1, Math.round(durationMs / 1000));
+                let lastElapsedSec = -1;
+                this.isListening = true;
+                this.listeningProgress = { elapsedSec: 0, durationSec: totalSec };
+                this.onStateChanged();
+                try {
+                    audioAnalysis = await ae.sampleAudioSummary({
+                        durationMs,
+                        intervalMs,
+                        onProgress: (p) => {
+                            const sec = Math.min(totalSec, Math.floor(p.elapsedMs / 1000));
+                            if (sec !== lastElapsedSec) {
+                                lastElapsedSec = sec;
+                                this.listeningProgress = { elapsedSec: sec, durationSec: totalSec };
+                                this.onStateChanged();
+                            }
+                        },
+                    });
+                } finally {
+                    this.isListening = false;
+                    this.listeningProgress = null;
+                    this.onStateChanged();
+                }
+            }
+
+            const studioCtx = this.buildStudioContext(audioAnalysis);
             const messages = this.buildChatMessages(studioCtx, prior, trimmed);
 
             const candidates = this.buildCandidates(cfg);
@@ -622,6 +739,8 @@ Rules:
             this.lastError = err.message || String(err);
             throw err;
         } finally {
+            this.isListening = false;
+            this.listeningProgress = null;
             this.isBusy = false;
             this.onStateChanged();
         }
@@ -657,13 +776,14 @@ Rules:
 
     buildCandidates(cfg) {
         const preset = findWebAiProvider(cfg.providerId);
+        const groqEndpoint = isGroqEndpoint(cfg.providerId, cfg.baseUrl);
         const key = `${cfg.providerId}|${cfg.baseUrl.trim()}`;
         if (!cfg.autoSelectModel && cfg.model.trim()) return [cfg.model.trim()];
         const seen = new Set();
         const out = [];
         const add = (m) => {
             const t = String(m || '').trim();
-            if (t && !SoundForgeWebAiChatbot.isNonChatModel(t) && !seen.has(t)) {
+            if (t && !SoundForgeWebAiChatbot.isNonChatModel(t) && !(groqEndpoint && isDeprecatedGroqModel(t)) && !seen.has(t)) {
                 seen.add(t);
                 out.push(t);
             }
@@ -1096,6 +1216,33 @@ Rules:
                 this.setThemeMode(result.actions.themeMode);
                 badges.push(`Theme: ${result.actions.themeMode}`);
             }
+
+            // Post-patch headroom guard using exact combined response (stays in the single undo step).
+            const hasHeadroomRelevantChange = result.actions.resetFlat
+                || result.actions.postEqEnabled !== null
+                || Boolean(result.actions.autoEqQuery)
+                || ['bands', 'consoleMode', 'preamp', 'outputGain', 'enhancer', 'compressor', 'mbc', 'limiterEnabled']
+                    .some((k) => k in result.patch);
+            if (hasHeadroomRelevantChange && !ae.config.bypassed) {
+                const preTrimPeakDb = ae.computeEstimatedPeakDb();
+                if (preTrimPeakDb > 0.0) {
+                    const minPreamp = typeof window.MIN_PREAMP === 'number' ? window.MIN_PREAMP : -24;
+                    const neededDrop = Math.ceil(preTrimPeakDb * 10) / 10;
+                    const safePreamp = Math.max(minPreamp, Math.round((ae.config.preamp - neededDrop) * 10) / 10);
+                    if (safePreamp < ae.config.preamp) {
+                        ae.setPreamp(safePreamp);
+                        for (let i = badges.length - 1; i >= 0; i--) {
+                            if (badges[i].startsWith('Preamp:')) badges.splice(i, 1);
+                        }
+                        badges.push(`Preamp: ${safePreamp.toFixed(1)} dB`);
+                    }
+                    if (preTrimPeakDb > 2.0 && !ae.config.limiterEnabled) {
+                        ae.setLimiterEnabled(true);
+                        if (!badges.includes('Limiter: ON')) badges.push('Limiter: ON');
+                    }
+                }
+            }
+
             if (result.actions.savePresetTitle) {
                 this.saveLocalPreset(result.actions.savePresetTitle, ae.exportPresetData());
                 badges.push(`Saved: ${result.actions.savePresetTitle}`);
@@ -1112,6 +1259,10 @@ Rules:
 }
 
 window.WEB_AI_PROVIDERS = WEB_AI_PROVIDERS;
+window.GROQ_MODEL_MIGRATIONS = GROQ_MODEL_MIGRATIONS;
+window.isGroqEndpoint = isGroqEndpoint;
+window.isDeprecatedGroqModel = isDeprecatedGroqModel;
+window.migrateDeprecatedWebAiModel = migrateDeprecatedWebAiModel;
 window.findWebAiProvider = findWebAiProvider;
 window.normalizeWebChatCompletionsUrl = normalizeWebChatCompletionsUrl;
 window.normalizeWebModelsUrl = normalizeWebModelsUrl;

@@ -7,15 +7,15 @@
 
 ---
 
-## Download Android APK (Direct Install)
+## Download Android APK (Automated GitHub Releases)
 
-[![Download SoundForge EQ APK](https://img.shields.io/badge/Download-SoundForge--EQ.apk%20(v1.0.0%20%7C%2047.57%20MiB)-22d3ee?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/raw/main/SoundForge-EQ.apk)
+[![Download Latest SoundForge EQ APK](https://img.shields.io/badge/Download-Latest%20SoundForge--EQ.apk-22d3ee?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ.apk)
 
-- **File in Repo**: [`SoundForge-EQ.apk`](SoundForge-EQ.apk) (also available via [direct download](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/raw/main/SoundForge-EQ.apk))
-- **Minimum Android**: Android 8.0 Oreo+ (`API 26+`, full `DynamicsProcessing` DSP on Android 9+ / `API 28+`)
-- **Size**: `47.57 MiB` (`49,877,565` bytes — universal `arm64-v8a` / `armeabi-v7a` / `x86_64`)
-- **SHA-256 Checksum**: `AB294C673C317804F5670BD237F0158764E7B1EE353F2F142AAC6AAF24E65110`
-- **Install Steps**: Tap the download button above -> open `SoundForge-EQ.apk` on your phone -> allow *"Install unknown apps"* if prompted -> start the DSP engine and open **AI Chat** to connect your own OpenRouter / Groq / Gemini / OpenCode key.
+- **Latest Release (Auto-Built):** [Download `SoundForge-EQ.apk`](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ.apk) • [All Releases & `SHA256SUMS.txt`](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases)
+- **Automated CI/CD:** [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) automatically runs `flutter analyze`, `flutter test`, builds the release APK, verifies its signature, generates `SHA256SUMS.txt`, and publishes it to GitHub Releases on pushes to `main` (touching `mobile-app/**`) and on `v*` version tags.
+- **Minimum Android:** Android 8.0 Oreo+ (`API 26+`, full `DynamicsProcessing` DSP on Android 9+ / `API 28+`)
+- **Install Steps:** Tap the download button above → open `SoundForge-EQ.apk` on your phone → allow *"Install unknown apps"* if prompted → verify integrity against `SHA256SUMS.txt` on the release page.
+- **Signing Note:** Production release signing uses GitHub Actions Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Each release page states clearly whether that build is release-signed or debug-signed.
 
 ---
 

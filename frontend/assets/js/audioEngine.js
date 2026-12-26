@@ -32,6 +32,145 @@ const CONSOLE_FREQS = {
     ],
 };
 const CALIBRATION_FREQS_HZ = [250, 500, 1000, 2000, 4000, 8000, 12500];
+const AUDIO_SUMMARY_REGIONS = [
+    { id: 'sub', label: '20-60Hz', minHz: 20, maxHz: 60 },
+    { id: 'bass', label: '60-120Hz', minHz: 60, maxHz: 120 },
+    { id: 'upperBass', label: '120-250Hz', minHz: 120, maxHz: 250 },
+    { id: 'lowMid', label: '250-500Hz', minHz: 250, maxHz: 500 },
+    { id: 'mid', label: '500Hz-1kHz', minHz: 500, maxHz: 1000 },
+    { id: 'upperMid', label: '1-2kHz', minHz: 1000, maxHz: 2000 },
+    { id: 'presence', label: '2-4kHz', minHz: 2000, maxHz: 4000 },
+    { id: 'brilliance', label: '4-8kHz', minHz: 4000, maxHz: 8000 },
+    { id: 'air', label: '8-20kHz', minHz: 8000, maxHz: 20000 },
+];
+
+/**
+ * Streaming local audio summary accumulator.
+ * Computes peak, RMS, crest factor, and power-averaged dBFS levels in 9 frequency regions
+ * without retaining raw PCM audio buffers in memory.
+ */
+function createAudioSummaryAccumulator(sampleRate = 48000, fftSize = 4096, binCount = 2048, minDecibels = -100, maxDecibels = -30) {
+    const sr = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48000;
+    const effFft = Number.isFinite(fftSize) && fftSize > 0 ? fftSize : 4096;
+    const effBins = Number.isFinite(binCount) && binCount > 0 ? binCount : Math.floor(effFft / 2);
+    const binHz = sr / effFft;
+    const regionCount = AUDIO_SUMMARY_REGIONS.length;
+    const regionPowerSums = new Array(regionCount).fill(0);
+    const regionBinCounts = new Array(regionCount).fill(0);
+
+    const regionRanges = AUDIO_SUMMARY_REGIONS.map((r) => {
+        const start = Math.max(0, Math.min(effBins - 1, Math.floor(r.minHz / binHz)));
+        const end = Math.max(start, Math.min(effBins - 1, Math.ceil(r.maxHz / binHz) - 1));
+        return { label: r.label, start, end };
+    });
+
+    let totalSamples = 0;
+    let sumSq = 0;
+    let maxAbs = 0;
+    let frameCount = 0;
+
+    return {
+        pushFrame(timeDomain, freqData, isByteFreq = false) {
+            frameCount++;
+            if (timeDomain && timeDomain.length) {
+                for (let i = 0; i < timeDomain.length; i++) {
+                    const s = timeDomain[i];
+                    if (!Number.isFinite(s)) continue;
+                    const a = Math.abs(s);
+                    if (a > maxAbs) maxAbs = a;
+                    sumSq += s * s;
+                    totalSamples++;
+                }
+            }
+            if (freqData && freqData.length) {
+                const limit = Math.min(freqData.length, effBins);
+                const dbSpan = maxDecibels - minDecibels;
+                for (let r = 0; r < regionCount; r++) {
+                    const range = regionRanges[r];
+                    const end = Math.min(range.end, limit - 1);
+                    if (range.start > end) continue;
+                    for (let bin = range.start; bin <= end; bin++) {
+                        let db;
+                        if (isByteFreq) {
+                            const v = freqData[bin];
+                            if (!Number.isFinite(v) || v <= 0) {
+                                regionBinCounts[r]++;
+                                continue;
+                            }
+                            db = minDecibels + (v / 255) * dbSpan;
+                        } else {
+                            db = freqData[bin];
+                        }
+                        if (Number.isFinite(db) && db > -140) {
+                            regionPowerSums[r] += Math.pow(10, db / 10);
+                        }
+                        regionBinCounts[r]++;
+                    }
+                }
+            }
+        },
+        finalize() {
+            const rmsLin = totalSamples > 0 ? Math.sqrt(sumSq / totalSamples) : 0;
+            const peakDbRaw = linearToDb(maxAbs);
+            const rmsDbRaw = linearToDb(rmsLin);
+            const isSilent = totalSamples === 0 || (peakDbRaw < -60 && rmsDbRaw < -70);
+
+            if (isSilent) {
+                return {
+                    silent: true,
+                    frames: frameCount,
+                    sampleCount: totalSamples,
+                };
+            }
+
+            const peakDb = Math.round(peakDbRaw * 10) / 10;
+            const rmsDb = Math.round(rmsDbRaw * 10) / 10;
+            const crestFactorDb = Math.round(Math.max(0, peakDbRaw - rmsDbRaw) * 10) / 10;
+            const regionsDb = {};
+            for (let r = 0; r < regionCount; r++) {
+                const count = regionBinCounts[r];
+                const meanPower = count > 0 ? regionPowerSums[r] / count : 0;
+                const dbVal = meanPower > 1e-12 ? Math.max(-120, 10 * Math.log10(meanPower)) : -120;
+                regionsDb[regionRanges[r].label] = Math.round(dbVal * 10) / 10;
+            }
+
+            return {
+                silent: false,
+                frames: frameCount,
+                sampleCount: totalSamples,
+                peakDb,
+                rmsDb,
+                crestFactorDb,
+                regionsDb,
+            };
+        },
+    };
+}
+
+/**
+ * Summarizes an array of { timeDomain, freqDb | freqBytes } snapshots into compact stats.
+ */
+function summarizeAudioSnapshots(frames, sampleRate = 48000, options = {}) {
+    const safeFrames = Array.isArray(frames) ? frames : [];
+    const first = safeFrames[0] || {};
+    const fftSize = options.fftSize || (first.timeDomain ? first.timeDomain.length : 4096);
+    const freqArr = first.freqDb || first.freqBytes || null;
+    const binCount = options.binCount || (freqArr ? freqArr.length : Math.floor(fftSize / 2));
+    const minDb = Number.isFinite(options.minDecibels) ? options.minDecibels : -100;
+    const maxDb = Number.isFinite(options.maxDecibels) ? options.maxDecibels : -30;
+    const acc = createAudioSummaryAccumulator(sampleRate, fftSize, binCount, minDb, maxDb);
+    for (const frame of safeFrames) {
+        if (!frame || typeof frame !== 'object') continue;
+        if (frame.freqDb) {
+            acc.pushFrame(frame.timeDomain, frame.freqDb, false);
+        } else if (frame.freqBytes) {
+            acc.pushFrame(frame.timeDomain, frame.freqBytes, true);
+        } else {
+            acc.pushFrame(frame.timeDomain, null, false);
+        }
+    }
+    return acc.finalize();
+}
 
 const MIN_GAIN = -24.0;
 const MAX_GAIN = 24.0;
@@ -131,6 +270,123 @@ function dbToLinear(db) {
 
 function linearToDb(linear) {
     return linear > 1e-6 ? 20 * Math.log10(linear) : -120;
+}
+
+/**
+ * Computes exact |H(e^jw)| magnitude for a W3C Web Audio BiquadFilter at evalFreqHz.
+ * Uses RBJ Audio EQ Cookbook coefficients matching Web Audio BiquadFilterNode behavior
+ * (S=1 for lowshelf/highshelf, Q in dB for lowpass/highpass).
+ */
+function computeBiquadMagnitude(type, freqHz, qVal, gainDb, evalFreqHz, sampleRate = 48000) {
+    const sr = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 48000;
+    const fc = Math.min(sr * 0.495, Math.max(10, Number(freqHz) || 1000));
+    const f = Math.min(sr * 0.499, Math.max(1, Number(evalFreqHz) || 1000));
+    const q = Math.max(0.0001, Number.isFinite(Number(qVal)) ? Number(qVal) : 0.707);
+    const g = Number.isFinite(Number(gainDb)) ? Number(gainDb) : 0;
+
+    if (type === 'allpass') return 1.0;
+
+    const w0 = (2 * Math.PI * fc) / sr;
+    const cosw0 = Math.cos(w0);
+    const sinw0 = Math.sin(w0);
+    const A = Math.pow(10, g / 40);
+
+    let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+
+    switch (type) {
+        case 'peaking': {
+            if (Math.abs(g) < 1e-4) return 1.0;
+            const alpha = sinw0 / (2 * q);
+            b0 = 1 + alpha * A;
+            b1 = -2 * cosw0;
+            b2 = 1 - alpha * A;
+            a0 = 1 + alpha / A;
+            a1 = -2 * cosw0;
+            a2 = 1 - alpha / A;
+            break;
+        }
+        case 'lowshelf': {
+            if (Math.abs(g) < 1e-4) return 1.0;
+            const beta = sinw0 * Math.sqrt(2 * A);
+            b0 = A * ((A + 1) - (A - 1) * cosw0 + beta);
+            b1 = 2 * A * ((A - 1) - (A + 1) * cosw0);
+            b2 = A * ((A + 1) - (A - 1) * cosw0 - beta);
+            a0 = (A + 1) + (A - 1) * cosw0 + beta;
+            a1 = -2 * ((A - 1) + (A + 1) * cosw0);
+            a2 = (A + 1) + (A - 1) * cosw0 - beta;
+            break;
+        }
+        case 'highshelf': {
+            if (Math.abs(g) < 1e-4) return 1.0;
+            const beta = sinw0 * Math.sqrt(2 * A);
+            b0 = A * ((A + 1) + (A - 1) * cosw0 + beta);
+            b1 = -2 * A * ((A - 1) + (A + 1) * cosw0);
+            b2 = A * ((A + 1) + (A - 1) * cosw0 - beta);
+            a0 = (A + 1) - (A - 1) * cosw0 + beta;
+            a1 = 2 * ((A - 1) - (A + 1) * cosw0);
+            a2 = (A + 1) - (A - 1) * cosw0 - beta;
+            break;
+        }
+        case 'highpass': {
+            const qLin = Math.pow(10, q / 20);
+            const alpha = sinw0 / (2 * Math.max(1e-4, qLin));
+            b0 = (1 + cosw0) * 0.5;
+            b1 = -(1 + cosw0);
+            b2 = (1 + cosw0) * 0.5;
+            a0 = 1 + alpha;
+            a1 = -2 * cosw0;
+            a2 = 1 - alpha;
+            break;
+        }
+        case 'lowpass': {
+            const qLin = Math.pow(10, q / 20);
+            const alpha = sinw0 / (2 * Math.max(1e-4, qLin));
+            b0 = (1 - cosw0) * 0.5;
+            b1 = 1 - cosw0;
+            b2 = (1 - cosw0) * 0.5;
+            a0 = 1 + alpha;
+            a1 = -2 * cosw0;
+            a2 = 1 - alpha;
+            break;
+        }
+        case 'bandpass': {
+            const alpha = sinw0 / (2 * q);
+            b0 = alpha;
+            b1 = 0;
+            b2 = -alpha;
+            a0 = 1 + alpha;
+            a1 = -2 * cosw0;
+            a2 = 1 - alpha;
+            break;
+        }
+        case 'notch': {
+            const alpha = sinw0 / (2 * q);
+            b0 = 1;
+            b1 = -2 * cosw0;
+            b2 = 1;
+            a0 = 1 + alpha;
+            a1 = -2 * cosw0;
+            a2 = 1 - alpha;
+            break;
+        }
+        default:
+            return 1.0;
+    }
+
+    const w = (2 * Math.PI * f) / sr;
+    const cw = Math.cos(w);
+    const sw = Math.sin(w);
+    const c2w = Math.cos(2 * w);
+    const s2w = Math.sin(2 * w);
+
+    const numRe = b0 + b1 * cw + b2 * c2w;
+    const numIm = -(b1 * sw + b2 * s2w);
+    const denRe = a0 + a1 * cw + a2 * c2w;
+    const denIm = -(a1 * sw + a2 * s2w);
+
+    const denMagSq = denRe * denRe + denIm * denIm;
+    if (denMagSq < 1e-24) return 1.0;
+    return Math.sqrt((numRe * numRe + numIm * numIm) / denMagSq);
 }
 
 function formatFreqLabel(freq) {
@@ -981,24 +1237,75 @@ class AudioEngine {
     }
 
     computeMaxCurveBoostDb() {
-        let maxDb = 0;
+        const sr = this.getSampleRate();
+        const filters = [];
+
         for (const b of this.bands) {
-            if (b.enabled && GAIN_BEARING_FILTER_TYPES.has(b.type) && b.gain > maxDb) maxDb = b.gain;
+            if (b && b.enabled) {
+                filters.push({ type: b.type, freq: b.freq, Q: b.Q, gain: GAIN_BEARING_FILTER_TYPES.has(b.type) ? b.gain : 0 });
+            }
         }
         if (this.config.postEqEnabled) {
             for (const b of this.postEqBands) {
-                if (b.enabled && GAIN_BEARING_FILTER_TYPES.has(b.type) && b.gain > maxDb) maxDb = b.gain;
+                if (b && b.enabled) {
+                    filters.push({ type: b.type, freq: b.freq, Q: b.Q, gain: GAIN_BEARING_FILTER_TYPES.has(b.type) ? b.gain : 0 });
+                }
             }
         }
-        maxDb += Math.max(0, this.config.enhancer.bassBoost || 0);
-        maxDb += Math.max(0, this.config.enhancer.trebleAir || 0) * 0.5;
+        const enh = this.config.enhancer || {};
+        if (enh.subRumbleGuard) {
+            filters.push({ type: 'highpass', freq: enh.subRumbleHz || 28, Q: 0.707, gain: 0 });
+        }
+        if (Math.abs(enh.bassBoost || 0) > 1e-4) {
+            filters.push({ type: 'lowshelf', freq: enh.bassCutoffHz || 85, Q: enh.bassQ || 0.707, gain: enh.bassBoost || 0 });
+        }
+        if (Math.abs(enh.trebleAir || 0) > 1e-4) {
+            filters.push({ type: 'highshelf', freq: 9500, Q: 0.707, gain: enh.trebleAir || 0 });
+        }
+
+        if (!filters.length) return 0;
+
+        // Dense log grid (20Hz..20kHz) plus each filter's exact center frequency so high-Q peaks are captured.
+        const freqSet = new Set();
+        const steps = 256;
+        const logMin = Math.log(20);
+        const logMax = Math.log(20000);
+        for (let i = 0; i <= steps; i++) {
+            freqSet.add(Math.exp(logMin + ((logMax - logMin) * i) / steps));
+        }
+        for (const flt of filters) {
+            if (Number.isFinite(flt.freq) && flt.freq >= 20 && flt.freq <= 20000) {
+                freqSet.add(flt.freq);
+            }
+        }
+
+        let maxDb = 0;
+        for (const evalF of freqSet) {
+            let totalDb = 0;
+            for (const flt of filters) {
+                const mag = computeBiquadMagnitude(flt.type, flt.freq, flt.Q, flt.gain, evalF, sr);
+                totalDb += linearToDb(mag);
+            }
+            if (totalDb > maxDb) maxDb = totalDb;
+        }
         return maxDb;
     }
 
     computeEstimatedPeakDb() {
         const boost = this.computeMaxCurveBoostDb();
         const outDb = this.config.outputGain > 0.001 ? 20 * Math.log10(this.config.outputGain) : -60;
-        return boost + this.config.preamp + Math.max(0, outDb);
+        const compMakeupDb = this.config.compressor?.enabled
+            ? Math.max(0, clampNumber(this.config.compressor.makeup, -12, 24, 0))
+            : 0;
+        let mbcPostGainDb = 0;
+        if (this.config.mbc?.enabled && Array.isArray(this.config.mbc.bands)) {
+            for (const mb of this.config.mbc.bands) {
+                if (mb && mb.enabled !== false) {
+                    mbcPostGainDb = Math.max(mbcPostGainDb, clampNumber(mb.postGain, -18, 18, 0));
+                }
+            }
+        }
+        return boost + this.config.preamp + Math.max(0, outDb) + compMakeupDb + mbcPostGainDb;
     }
 
     autoCompensatePreamp() {
@@ -1812,6 +2119,113 @@ class AudioEngine {
         return data;
     }
 
+    isAudioActivelyPlaying() {
+        if (!this.isInitialized || !this.context || this.context.state !== 'running') return false;
+        const mediaPlaying = Boolean(this.audioElement && this.audioElement.paused === false && !this.audioElement.ended);
+        const micActive = Boolean(this.micStream && this.activeSourceType === 'mic');
+        const testActive = Boolean(this.testSource && this.testMode !== 'off');
+        return mediaPlaying || micActive || testActive;
+    }
+
+    async sampleAudioSummary(options = {}) {
+        const sampleRate = this.getSampleRate();
+        if (!this.isAudioActivelyPlaying() || !this.preAnalyser || !this.postAnalyser) {
+            return {
+                status: 'not_playing',
+                sampledDurationSec: 0,
+                sampleRate,
+                message: 'No audio is currently playing (stopped or paused). No input/output measurements were captured.',
+            };
+        }
+
+        const durationMs = Math.max(200, Number.isFinite(options.durationMs) ? options.durationMs : 10000);
+        const intervalMs = Math.max(20, Number.isFinite(options.intervalMs) ? options.intervalMs : 200);
+        const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+        const signal = options.signal || null;
+
+        const pre = this.preAnalyser;
+        const post = this.postAnalyser;
+        const preTime = new Float32Array(pre.fftSize || 4096);
+        const postTime = new Float32Array(post.fftSize || 4096);
+        const usePreFloatFreq = typeof pre.getFloatFrequencyData === 'function';
+        const usePostFloatFreq = typeof post.getFloatFrequencyData === 'function';
+        const preBins = pre.frequencyBinCount || Math.floor(preTime.length / 2);
+        const postBins = post.frequencyBinCount || Math.floor(postTime.length / 2);
+        const preFreq = usePreFloatFreq ? new Float32Array(preBins) : new Uint8Array(preBins);
+        const postFreq = usePostFloatFreq ? new Float32Array(postBins) : new Uint8Array(postBins);
+
+        const preAcc = createAudioSummaryAccumulator(
+            sampleRate,
+            preTime.length,
+            preBins,
+            Number.isFinite(pre.minDecibels) ? pre.minDecibels : -100,
+            Number.isFinite(pre.maxDecibels) ? pre.maxDecibels : -30,
+        );
+        const postAcc = createAudioSummaryAccumulator(
+            sampleRate,
+            postTime.length,
+            postBins,
+            Number.isFinite(post.minDecibels) ? post.minDecibels : -100,
+            Number.isFinite(post.maxDecibels) ? post.maxDecibels : -30,
+        );
+
+        const startedAt = Date.now();
+        let elapsedMs = 0;
+
+        while (true) {
+            if (signal && signal.aborted) break;
+            if (!this.isAudioActivelyPlaying() && preAcc.finalize().frames > 0) break;
+
+            if (typeof pre.getFloatTimeDomainData === 'function') pre.getFloatTimeDomainData(preTime);
+            if (typeof post.getFloatTimeDomainData === 'function') post.getFloatTimeDomainData(postTime);
+            if (usePreFloatFreq) pre.getFloatFrequencyData(preFreq);
+            else if (typeof pre.getByteFrequencyData === 'function') pre.getByteFrequencyData(preFreq);
+            if (usePostFloatFreq) post.getFloatFrequencyData(postFreq);
+            else if (typeof post.getByteFrequencyData === 'function') post.getByteFrequencyData(postFreq);
+
+            preAcc.pushFrame(preTime, preFreq, !usePreFloatFreq);
+            postAcc.pushFrame(postTime, postFreq, !usePostFloatFreq);
+
+            elapsedMs = Date.now() - startedAt;
+            if (onProgress) {
+                onProgress({
+                    elapsedMs: Math.min(elapsedMs, durationMs),
+                    durationMs,
+                    fraction: Math.min(1, elapsedMs / durationMs),
+                });
+            }
+            if (elapsedMs >= durationMs) break;
+
+            const waitMs = Math.min(intervalMs, durationMs - elapsedMs);
+            await new Promise((resolve) => setTimeout(resolve, waitMs));
+        }
+
+        const sampledDurationSec = Math.round((Math.min(Date.now() - startedAt, durationMs) / 1000) * 10) / 10;
+        const input = preAcc.finalize();
+        const output = postAcc.finalize();
+
+        if (input.silent && output.silent) {
+            return {
+                status: 'silent',
+                sampledDurationSec,
+                sampleRate,
+                frames: input.frames,
+                source: this.activeSourceType,
+                message: 'Audio playback is active, but the sampled signal was silent (peak < -60 dBFS, RMS < -70 dBFS). No acoustic measurements were recorded.',
+            };
+        }
+
+        return {
+            status: 'ok',
+            sampledDurationSec,
+            sampleRate,
+            frames: input.frames,
+            source: this.activeSourceType,
+            input,
+            output,
+        };
+    }
+
     getMeterLevels() {
         if (!this.isInitialized || !this.analyserL || !this.analyserR) {
             return {
@@ -1867,6 +2281,9 @@ window.FREQ_LABELS = FREQ_LABELS;
 window.DEFAULT_FREQUENCIES = DEFAULT_FREQUENCIES;
 window.CONSOLE_FREQS = CONSOLE_FREQS;
 window.CALIBRATION_FREQS_HZ = CALIBRATION_FREQS_HZ;
+window.AUDIO_SUMMARY_REGIONS = AUDIO_SUMMARY_REGIONS;
+window.createAudioSummaryAccumulator = createAudioSummaryAccumulator;
+window.summarizeAudioSnapshots = summarizeAudioSnapshots;
 window.FILTER_TYPES = FILTER_TYPES;
 window.GAIN_BEARING_FILTER_TYPES = GAIN_BEARING_FILTER_TYPES;
 window.normalizeWebFilterType = normalizeWebFilterType;
@@ -1881,4 +2298,5 @@ window.MAX_Q = MAX_Q;
 window.MAX_BANDS = MAX_BANDS;
 window.createDefaultBands = createDefaultBands;
 window.createDefaultDSPConfig = createDefaultDSPConfig;
+window.computeBiquadMagnitude = computeBiquadMagnitude;
 window.formatFreqLabel = formatFreqLabel;

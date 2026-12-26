@@ -82,6 +82,11 @@
                     AI Tuner
                 </button>
 
+                <!-- Support the Developer (Optional) -->
+                <button id="btn-open-support" class="btn-ghost text-xs" title="Voluntary Support the Developer (Optional)">
+                    Support
+                </button>
+
                 <!-- About & Copyright -->
                 <button id="btn-open-about" class="btn-ghost text-xs" title="Copyright & Studio Info">
                     &copy; Info
@@ -699,7 +704,7 @@
                             <label class="block text-[11px] text-zinc-400 mb-1">Provider (Auto-Model Ready)</label>
                             <select id="ai-provider-select" class="ai-input text-xs">
                                 <option value="openrouter">OpenRouter (Free &amp; Pro Models)</option>
-                                <option value="groq">Groq (Ultra-Fast Llama)</option>
+                                <option value="groq">Groq (Ultra-Fast)</option>
                                 <option value="gemini">Google Gemini (OpenAI Endpoint)</option>
                                 <option value="opencode">OpenCode / Zen</option>
                                 <option value="custom">Custom OpenAI-Compatible URL</option>
@@ -753,6 +758,12 @@
                     <div id="ai-history-list" class="max-h-40 overflow-y-auto space-y-1.5"></div>
                 </div>
 
+                <!-- Model Migration Notice -->
+                <div id="ai-migration-notice" class="ai-status ai-status-loading hidden flex items-center justify-between gap-2">
+                    <span id="ai-migration-notice-text"></span>
+                    <button type="button" id="btn-ai-dismiss-migration" class="btn-ghost !py-0.5 !px-2 text-[10px] whitespace-nowrap">Dismiss</button>
+                </div>
+
                 <!-- Multi-Turn Chat Messages Thread -->
                 <div id="ai-chat-messages" class="ai-chat-thread"></div>
 
@@ -772,6 +783,9 @@
                     <button type="button" id="btn-ai-undo-last" class="btn-ghost text-xs whitespace-nowrap disabled:opacity-40" title="Undo last AI/DSP change" disabled>Undo</button>
                     <button type="submit" id="btn-ai-send" class="btn-primary !py-2 !px-4 text-xs sm:text-sm whitespace-nowrap">Send</button>
                 </form>
+                <p id="ai-audio-privacy-note" class="text-[10px] text-zinc-500 leading-snug">
+                    When audio is playing, SoundForge samples ~10s locally and sends only summary measurements (9 frequency-region levels, peak, RMS, crest factor for input &amp; output) to your chosen AI provider. Raw audio is never uploaded.
+                </p>
             </section>
 
             <!-- Presets, Offline AutoEQ, Backup & Optional Cloud Sync -->
@@ -891,6 +905,108 @@
         </div>
     </div>
 
+    <!-- ═══ SUPPORT THE DEVELOPER MODAL (OPTIONAL) ═════ -->
+    <div id="support-modal" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="support-modal-title">
+        <div class="auth-card auth-card-lg space-y-4">
+            <div class="flex items-start justify-between gap-3">
+                <div class="space-y-1">
+                    <h2 id="support-modal-title" class="text-lg font-bold" style="color: var(--text-primary);">Support the Developer</h2>
+                    <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+                        Enjoying SoundForge EQ? Your support helps me continue developing, maintaining, and improving the application. Every contribution, big or small, makes a difference.
+                    </p>
+                </div>
+                <button type="button" id="btn-close-support" class="btn-ghost text-xs whitespace-nowrap">Close</button>
+            </div>
+
+            <div id="support-status" class="ai-status ai-status-loading hidden" role="status" aria-live="polite"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <!-- Option A: Support from India (Direct UPI Static QR) -->
+                <section class="support-option-card space-y-3" aria-labelledby="support-india-title">
+                    <div>
+                        <h3 id="support-india-title" class="text-sm font-bold" style="color: var(--text-primary);">Support from India</h3>
+                        <p class="text-[10px] font-mono-num uppercase tracking-wider mt-0.5" style="color: var(--text-dim);">Direct UPI &bull; Static QR (Any Amount)</p>
+                    </div>
+
+                    <div id="support-upi-configured" class="space-y-3">
+                        <div class="support-qr-wrap">
+                            <div id="support-upi-qr" class="support-qr-box"></div>
+                        </div>
+                        <div class="text-center space-y-0.5">
+                            <div id="support-display-name" class="text-xs font-bold" style="color: var(--text-primary);"></div>
+                            <p class="text-[11px] leading-snug" style="color: var(--text-muted);">
+                                Scan with Google Pay, PhonePe, Paytm, or BHIM and enter any contribution amount you wish.
+                            </p>
+                        </div>
+                        <div class="support-copy-row">
+                            <span id="support-upi-id" class="font-mono-num text-[11px] truncate" style="color: var(--text-primary);"></span>
+                            <button type="button" id="btn-support-copy-upi" class="btn-ghost !py-1 !px-2.5 text-[11px] whitespace-nowrap">Copy UPI ID</button>
+                        </div>
+                        <a id="btn-support-open-upi" href="#" class="btn-primary w-full text-center text-xs block">Open UPI App</a>
+                        <p class="text-[10px] leading-snug" style="color: var(--text-dim);">
+                            No fixed amount is encoded. On desktop browsers, scan the QR code from your phone if &ldquo;Open UPI App&rdquo; does not launch an app.
+                        </p>
+                    </div>
+
+                    <div id="support-upi-placeholder" class="hidden support-notice-warn space-y-2">
+                        <p class="text-xs font-semibold">UPI payment details need configuration.</p>
+                        <p class="text-[11px] leading-snug">
+                            Update <code>SUPPORT_UPI_ID</code> and <code>SUPPORT_DISPLAY_NAME</code> in <code>frontend/assets/js/supportConfig.js</code> before displaying a QR code.
+                        </p>
+                        <button type="button" class="btn-ghost w-full text-xs opacity-50" disabled>Open UPI App (Needs Setup)</button>
+                    </div>
+                </section>
+
+                <!-- Option B: Support from Around the World (Buy Me a Coffee) -->
+                <section class="support-option-card space-y-3 flex flex-col" aria-labelledby="support-global-title">
+                    <div>
+                        <h3 id="support-global-title" class="text-sm font-bold" style="color: var(--text-primary);">Support from Around the World</h3>
+                        <p class="text-[10px] font-mono-num uppercase tracking-wider mt-0.5" style="color: var(--text-dim);">Buy Me a Coffee &bull; External HTTPS Page</p>
+                    </div>
+
+                    <div id="support-bmc-configured" class="space-y-3 flex-1 flex flex-col">
+                        <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+                            You will be redirected to a secure external Buy Me a Coffee contribution page in your browser. No Indian UPI account, app login, or recurring subscription is required.
+                        </p>
+                        <div class="support-copy-row">
+                            <span id="support-bmc-url" class="font-mono-num text-[11px] truncate" style="color: var(--text-primary);"></span>
+                            <button type="button" id="btn-support-copy-bmc" class="btn-ghost !py-1 !px-2.5 text-[11px] whitespace-nowrap">Copy Link</button>
+                        </div>
+                        <div class="mt-auto space-y-2 pt-2">
+                            <a id="btn-support-bmc" href="#" target="_blank" rel="noopener noreferrer" class="btn-bmc w-full text-center text-xs block">
+                                Open Buy Me a Coffee
+                            </a>
+                            <p class="text-[10px] leading-snug" style="color: var(--text-dim);">
+                                Choose any one-time amount and supported currency directly on Buy Me a Coffee. SoundForge EQ never collects or stores card details.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div id="support-bmc-placeholder" class="hidden support-notice-warn space-y-2">
+                        <p class="text-xs font-semibold">International payment link needs configuration.</p>
+                        <p class="text-[11px] leading-snug">
+                            Update <code>BUY_ME_A_COFFEE_URL</code> in <code>frontend/assets/js/supportConfig.js</code> with your profile URL before enabling this button.
+                        </p>
+                        <button type="button" class="btn-ghost w-full text-xs opacity-50" disabled>Open Buy Me a Coffee (Needs Setup)</button>
+                    </div>
+                </section>
+            </div>
+
+            <div class="support-footer-note space-y-1.5">
+                <p class="text-xs font-medium leading-relaxed" style="color: var(--text-primary);">
+                    Supporting SoundForge EQ is completely optional. The application remains free, and every feature will continue to be available to everyone regardless of whether they contribute.
+                </p>
+                <p class="text-[10.5px] leading-relaxed" style="color: var(--text-muted);">
+                    Voluntary contributions are personal developer tips, not tax-deductible charitable donations, and unlock no special benefits. Payments are handled externally by your UPI app or Buy Me a Coffee — SoundForge EQ never stores payment credentials and cannot verify payment completion.
+                </p>
+            </div>
+
+            <div class="flex justify-end">
+                <button type="button" id="btn-support-return" class="btn-ghost text-xs">Return to SoundForge EQ</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ═══ AUTOEQ / JSON IMPORT MODAL ═════════════════ -->
     <div id="import-modal" class="auth-overlay hidden">
         <div class="auth-card space-y-4">
@@ -944,6 +1060,7 @@
             <p>
                 Copyright &copy; 2026 <strong class="text-zinc-300">Tausifonly001</strong> — SoundForge EQ Studio. All Rights Reserved.
                 <button id="btn-footer-about" class="ml-2 underline hover:text-cyan-300">License &amp; Info</button>
+                <button id="btn-footer-support" class="ml-2 underline hover:text-cyan-300">Support Developer</button>
             </p>
             <p class="flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
@@ -953,6 +1070,8 @@
     </footer>
 
     <!-- ═══ SCRIPTS ════════════════════════════════════ -->
+    <script src="assets/js/supportConfig.js"></script>
+    <script src="assets/js/qrGenerator.js"></script>
     <script src="assets/js/autoeqCatalog.js"></script>
     <script src="assets/js/audioEngine.js"></script>
     <script src="assets/js/visualizer.js"></script>

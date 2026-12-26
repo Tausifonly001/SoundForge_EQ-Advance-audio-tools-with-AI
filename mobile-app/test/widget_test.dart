@@ -1,6 +1,7 @@
 // SoundForge EQ — Copyright (c) 2026 Tausifonly001 — All Rights Reserved.
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soundforge_mobile/ai_sound_tuner.dart';
 import 'package:soundforge_mobile/autoeq_catalog.dart';
@@ -449,7 +450,7 @@ void main() {
         if (method == 'GET' && uri.path.endsWith('/models')) {
           return const AiHttpResponse(
             statusCode: 200,
-            body: '{"data":[{"id":"allam-2-7b"},{"id":"whisper-large-v3"},{"id":"llama-guard-3-8b"},{"id":"gemma2-9b-it"},{"id":"llama-3.3-70b-versatile"}]}',
+            body: '{"data":[{"id":"allam-2-7b"},{"id":"whisper-large-v3"},{"id":"llama-guard-3-8b"},{"id":"gemma2-9b-it"},{"id":"openai/gpt-oss-120b"},{"id":"openai/gpt-oss-20b"},{"id":"qwen/qwen3.8-27b"}]}',
           );
         }
         if (fakeStatus != 200) {
@@ -519,7 +520,7 @@ void main() {
     );
     await dsp.init();
 
-    // Legacy saved vault on Groq allam-2-7b heals automatically to autoSelectModel + llama-3.3-70b-versatile
+    // Legacy saved vault on Groq allam-2-7b heals automatically to autoSelectModel + openai/gpt-oss-120b
     final migratedGroq = AiProviderConfig.fromJson({
       'providerId': 'groq',
       'baseUrl': 'https://api.groq.com/openai/v1',
@@ -527,7 +528,7 @@ void main() {
       'apiKey': 'gsk_legacy',
     });
     expect(migratedGroq.autoSelectModel, isTrue);
-    expect(migratedGroq.model, equals('llama-3.3-70b-versatile'));
+    expect(migratedGroq.model, equals('openai/gpt-oss-120b'));
 
     await dsp.saveAiConfig(
       const AiProviderConfig(
@@ -540,8 +541,85 @@ void main() {
     final models = await dsp.fetchAiModels();
     expect(models, isNot(contains('whisper-large-v3')));
     expect(models, isNot(contains('llama-guard-3-8b')));
-    expect(models.first, equals('llama-3.3-70b-versatile'));
+    expect(models.first, equals('openai/gpt-oss-120b'));
     expect(models.last, equals('allam-2-7b'));
+
+    // Deprecated Groq models migrate even when manually selected and persist via vault
+    final groqPreset = findAiProviderPreset('groq');
+    expect(groqPreset.defaultModel, equals('openai/gpt-oss-120b'));
+    expect(
+      groqPreset.suggestedModels,
+      equals(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']),
+    );
+    const deadGroqCases = <String, String>{
+      'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+      'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+      'meta-llama/llama-4-scout-17b-16e-instruct': 'openai/gpt-oss-120b',
+      'qwen/qwen3-32b': 'openai/gpt-oss-120b',
+      'qwen/qwen3.6-27b': 'qwen/qwen3.8-27b',
+    };
+    deadGroqCases.forEach((deadModel, replacement) {
+      final mig = AiProviderConfig.fromJsonWithMigration({
+        'providerId': 'groq',
+        'baseUrl': 'https://api.groq.com/openai/v1',
+        'model': deadModel,
+        'apiKey': 'gsk_manual_key',
+        'autoSelectModel': false,
+      });
+      expect(mig.migrated, isTrue);
+      expect(mig.config.model, equals(replacement));
+      expect(mig.config.autoSelectModel, isFalse);
+      expect(mig.config.apiKey, equals('gsk_manual_key'));
+      expect(mig.notice, contains(deadModel));
+      expect(mig.notice, contains(replacement));
+    });
+    // Non-Groq custom endpoint with a matching model name is untouched
+    final untouchedCustom = AiProviderConfig.fromJsonWithMigration({
+      'providerId': 'custom',
+      'baseUrl': 'https://selfhost.example.com/v1',
+      'model': 'llama-3.3-70b-versatile',
+      'apiKey': 'sk_custom',
+      'autoSelectModel': false,
+    });
+    expect(untouchedCustom.migrated, isFalse);
+    expect(untouchedCustom.config.model, equals('llama-3.3-70b-versatile'));
+
+    // DspController._loadAiVault persists migrated manual Groq config and sets user notice
+    const channel = MethodChannel('com.soundforge.eq/dsp');
+    String? persistedVaultJson;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async {
+        if (call.method == 'loadAiConfigJson') {
+          return jsonEncode({
+            'providerId': 'groq',
+            'baseUrl': 'https://api.groq.com/openai/v1',
+            'model': 'llama-3.1-8b-instant',
+            'apiKey': 'gsk_persist_test',
+            'autoSelectModel': false,
+          });
+        }
+        if (call.method == 'saveAiConfigJson') {
+          persistedVaultJson = (call.arguments as Map)['json'] as String?;
+          return null;
+        }
+        return null;
+      },
+    );
+    final migratedDsp = DspController();
+    await migratedDsp.init();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    expect(migratedDsp.aiConfig.model, equals('openai/gpt-oss-20b'));
+    expect(migratedDsp.aiConfig.autoSelectModel, isFalse);
+    expect(migratedDsp.aiConfig.apiKey, equals('gsk_persist_test'));
+    expect(migratedDsp.aiMigrationNotice, contains('llama-3.1-8b-instant'));
+    expect(migratedDsp.aiMigrationNotice, contains('openai/gpt-oss-20b'));
+    expect(persistedVaultJson, isNotNull);
+    final savedVault = jsonDecode(persistedVaultJson!) as Map<String, dynamic>;
+    expect(savedVault['model'], equals('openai/gpt-oss-20b'));
+    expect(savedVault['apiKey'], equals('gsk_persist_test'));
+    migratedDsp.dismissAiMigrationNotice();
+    expect(migratedDsp.aiMigrationNotice, isNull);
 
     final res = await dsp.tuneWithAiPrompt('Heavy deep bass chahiye par vocals clear rahe');
     expect(lastPayload?.containsKey('response_format'), isFalse);

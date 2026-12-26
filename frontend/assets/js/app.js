@@ -34,6 +34,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnJumpAi = document.getElementById('btn-jump-ai');
     const btnOpenAbout = document.getElementById('btn-open-about');
     const btnFooterAbout = document.getElementById('btn-footer-about');
+    const btnOpenSupport = document.getElementById('btn-open-support');
+    const btnFooterSupport = document.getElementById('btn-footer-support');
     const btnInstallPWA = document.getElementById('btn-install-pwa');
     const btnShowAuth = document.getElementById('btn-show-auth');
     const btnLogout = document.getElementById('btn-logout');
@@ -198,6 +200,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnAiClearKey = document.getElementById('btn-ai-clear-key');
     const btnAiSaveConfig = document.getElementById('btn-ai-save-config');
     const aiHistoryPanel = document.getElementById('ai-history-panel');
+    const aiMigrationNotice = document.getElementById('ai-migration-notice');
+    const aiMigrationNoticeText = document.getElementById('ai-migration-notice-text');
+    const btnAiDismissMigration = document.getElementById('btn-ai-dismiss-migration');
     const aiHistoryList = document.getElementById('ai-history-list');
     const btnAiClearHistory = document.getElementById('btn-ai-clear-history');
     const aiChatMessages = document.getElementById('ai-chat-messages');
@@ -245,6 +250,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnAgApply = document.getElementById('btn-ag-apply');
     const aboutModal = document.getElementById('about-modal');
     const btnCloseAbout = document.getElementById('btn-close-about');
+    const supportModal = document.getElementById('support-modal');
+    const btnCloseSupport = document.getElementById('btn-close-support');
+    const btnSupportReturn = document.getElementById('btn-support-return');
+    const supportStatus = document.getElementById('support-status');
+    const supportUpiConfigured = document.getElementById('support-upi-configured');
+    const supportUpiPlaceholder = document.getElementById('support-upi-placeholder');
+    const supportUpiQr = document.getElementById('support-upi-qr');
+    const supportDisplayName = document.getElementById('support-display-name');
+    const supportUpiId = document.getElementById('support-upi-id');
+    const btnSupportCopyUpi = document.getElementById('btn-support-copy-upi');
+    const btnSupportOpenUpi = document.getElementById('btn-support-open-upi');
+    const supportBmcConfigured = document.getElementById('support-bmc-configured');
+    const supportBmcPlaceholder = document.getElementById('support-bmc-placeholder');
+    const supportBmcUrl = document.getElementById('support-bmc-url');
+    const btnSupportCopyBmc = document.getElementById('btn-support-copy-bmc');
+    const btnSupportBmc = document.getElementById('btn-support-bmc');
 
     // Auth Modal
     const authModal = document.getElementById('auth-modal');
@@ -848,6 +869,133 @@ document.addEventListener('DOMContentLoaded', () => {
     btnCloseAbout.addEventListener('click', () => aboutModal.classList.add('hidden'));
     aboutModal.addEventListener('click', (e) => {
         if (e.target === aboutModal) aboutModal.classList.add('hidden');
+    });
+
+    // ─── Support the Developer Modal (Zero Backend, Optional) ────
+    function showSupportStatus(msg, type = 'loading') {
+        if (!supportStatus) return;
+        supportStatus.textContent = msg;
+        supportStatus.className = `ai-status ai-status-${type}`;
+        supportStatus.classList.remove('hidden');
+    }
+
+    function renderSupportModal() {
+        if (!supportModal || typeof window.getSupportConfigState !== 'function') return;
+        const state = window.getSupportConfigState();
+
+        if (state.upiConfigured && state.upiUri) {
+            supportUpiConfigured?.classList.remove('hidden');
+            supportUpiPlaceholder?.classList.add('hidden');
+            if (supportDisplayName) supportDisplayName.textContent = state.displayName;
+            if (supportUpiId) supportUpiId.textContent = state.upiId;
+            if (btnSupportOpenUpi) btnSupportOpenUpi.href = state.upiUri;
+            if (supportUpiQr && window.SoundForgeQr?.renderQrSvg) {
+                try {
+                    supportUpiQr.innerHTML = window.SoundForgeQr.renderQrSvg(state.upiUri, {
+                        size: 184,
+                        quietZone: 4,
+                    });
+                } catch {
+                    supportUpiQr.textContent = 'Could not generate QR code locally.';
+                }
+            }
+        } else {
+            supportUpiConfigured?.classList.add('hidden');
+            supportUpiPlaceholder?.classList.remove('hidden');
+            if (supportUpiQr) supportUpiQr.innerHTML = '';
+            if (btnSupportOpenUpi) btnSupportOpenUpi.setAttribute('href', '#');
+        }
+
+        if (state.bmcConfigured && state.bmcUrl) {
+            supportBmcConfigured?.classList.remove('hidden');
+            supportBmcPlaceholder?.classList.add('hidden');
+            if (supportBmcUrl) supportBmcUrl.textContent = state.bmcUrl;
+            if (btnSupportBmc) btnSupportBmc.href = state.bmcUrl;
+        } else {
+            supportBmcConfigured?.classList.add('hidden');
+            supportBmcPlaceholder?.classList.remove('hidden');
+            if (btnSupportBmc) btnSupportBmc.setAttribute('href', '#');
+        }
+    }
+
+    function openSupportModal() {
+        if (!supportModal) return;
+        if (supportStatus) supportStatus.classList.add('hidden');
+        renderSupportModal();
+        supportModal.classList.remove('hidden');
+    }
+
+    function closeSupportModal() {
+        supportModal?.classList.add('hidden');
+    }
+
+    async function copySupportText(text, label) {
+        if (!text) return;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const tmp = document.createElement('textarea');
+                tmp.value = text;
+                tmp.setAttribute('readonly', '');
+                tmp.style.position = 'fixed';
+                tmp.style.opacity = '0';
+                document.body.appendChild(tmp);
+                tmp.select();
+                document.execCommand('copy');
+                document.body.removeChild(tmp);
+            }
+            showSupportStatus(`${label} copied to clipboard.`, 'success');
+        } catch {
+            showSupportStatus(`Could not copy automatically. Please copy the ${label} manually.`, 'error');
+        }
+    }
+
+    [btnOpenSupport, btnFooterSupport].forEach((btn) => {
+        btn?.addEventListener('click', openSupportModal);
+    });
+    [btnCloseSupport, btnSupportReturn].forEach((btn) => {
+        btn?.addEventListener('click', closeSupportModal);
+    });
+    supportModal?.addEventListener('click', (e) => {
+        if (e.target === supportModal) closeSupportModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && supportModal && !supportModal.classList.contains('hidden')) {
+            closeSupportModal();
+        }
+    });
+    btnSupportCopyUpi?.addEventListener('click', () => {
+        const state = window.getSupportConfigState?.();
+        if (state?.upiConfigured) copySupportText(state.upiId, 'UPI ID');
+    });
+    btnSupportCopyBmc?.addEventListener('click', () => {
+        const state = window.getSupportConfigState?.();
+        if (state?.bmcConfigured) copySupportText(state.bmcUrl, 'Buy Me a Coffee link');
+    });
+    btnSupportOpenUpi?.addEventListener('click', (e) => {
+        const state = window.getSupportConfigState?.();
+        if (!state?.upiConfigured || !state.upiUri) {
+            e.preventDefault();
+            showSupportStatus('UPI payment details need configuration in frontend/assets/js/supportConfig.js.', 'error');
+            return;
+        }
+        showSupportStatus(
+            'Requested your device to open a UPI app. Payment completion cannot be verified here — on desktop browsers, scan the QR code with your phone if no app opens.',
+            'loading',
+        );
+    });
+    btnSupportBmc?.addEventListener('click', (e) => {
+        const state = window.getSupportConfigState?.();
+        if (!state?.bmcConfigured || !state.bmcUrl) {
+            e.preventDefault();
+            showSupportStatus('Buy Me a Coffee URL needs configuration in frontend/assets/js/supportConfig.js.', 'error');
+            return;
+        }
+        showSupportStatus(
+            'Opening Buy Me a Coffee in a new browser tab. Payments are handled externally on their secure website — SoundForge EQ does not verify payments.',
+            'loading',
+        );
     });
 
     function updateBypassUI() {
@@ -1620,6 +1768,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    let wasAiListening = false;
+
     const aiChatbot = new SoundForgeWebAiChatbot(audioEngine, {
         getThemeMode: () => themeMode,
         setThemeMode: (t) => applyTheme(t),
@@ -1698,8 +1848,37 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         aiHistoryCount.textContent = `${aiChatbot.sessions.length}`;
+        if (aiMigrationNotice && aiMigrationNoticeText) {
+            if (aiChatbot.migrationNotice) {
+                aiMigrationNoticeText.textContent = aiChatbot.migrationNotice;
+                aiMigrationNotice.classList.remove('hidden');
+            } else {
+                aiMigrationNotice.classList.add('hidden');
+            }
+        }
         btnAiSend.disabled = aiChatbot.isBusy;
-        btnAiSend.textContent = aiChatbot.isBusy ? 'Tuning...' : 'Send';
+        if (aiChatbot.isListening) {
+            wasAiListening = true;
+            const prog = aiChatbot.listeningProgress;
+            btnAiSend.textContent = prog && prog.durationSec
+                ? `Listening (${prog.elapsedSec}/${prog.durationSec}s)...`
+                : 'Listening...';
+            showAIStatus(
+                prog && prog.durationSec
+                    ? `Listening... sampling input & output levels locally (${prog.elapsedSec}/${prog.durationSec}s). Summary measurements (no raw audio) will be sent to your chosen AI provider.`
+                    : 'Listening... sampling input & output levels locally. Summary measurements (no raw audio) will be sent to your chosen AI provider.',
+                'loading',
+            );
+        } else if (aiChatbot.isBusy) {
+            btnAiSend.textContent = 'Tuning...';
+            if (wasAiListening) {
+                wasAiListening = false;
+                showAIStatus('Sending summary measurements & calibrating live 32-bit DSP...', 'loading');
+            }
+        } else {
+            wasAiListening = false;
+            btnAiSend.textContent = 'Send';
+        }
         updateUndoButtons();
 
         // History Drawer
@@ -1780,6 +1959,12 @@ document.addEventListener('DOMContentLoaded', () => {
         aiHistoryPanel.classList.add('hidden');
         showAIStatus('Cleared saved chat history', 'success');
     });
+
+    if (btnAiDismissMigration) {
+        btnAiDismissMigration.addEventListener('click', () => {
+            aiChatbot.dismissMigrationNotice();
+        });
+    }
 
     aiProviderSelect.addEventListener('change', () => {
         const pid = aiProviderSelect.value;

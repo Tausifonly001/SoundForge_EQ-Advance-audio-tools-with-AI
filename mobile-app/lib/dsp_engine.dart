@@ -260,6 +260,7 @@ class DspController extends ChangeNotifier {
   bool aiBusy = false;
   bool aiFetchingModels = false;
   String? aiError;
+  String? aiMigrationNotice;
   String aiLastUsedModel = '';
   List<String> aiAvailableModels = const [];
   final List<AiChatEntry> aiHistory = [];
@@ -2155,10 +2156,21 @@ class DspController extends ChangeNotifier {
       if (raw != null && raw.trim().isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map) {
-          aiConfig = AiProviderConfig.fromJson(Map<String, dynamic>.from(decoded));
+          final migration = AiProviderConfig.fromJsonWithMigration(Map<String, dynamic>.from(decoded));
+          aiConfig = migration.config;
+          if (migration.migrated) {
+            aiMigrationNotice = migration.notice;
+            await _persistAiVault(aiConfig);
+          }
         }
       }
     } catch (_) {}
+  }
+
+  void dismissAiMigrationNotice() {
+    if (aiMigrationNotice == null) return;
+    aiMigrationNotice = null;
+    notifyListeners();
   }
 
   Future<void> saveAiConfig(AiProviderConfig next) async {

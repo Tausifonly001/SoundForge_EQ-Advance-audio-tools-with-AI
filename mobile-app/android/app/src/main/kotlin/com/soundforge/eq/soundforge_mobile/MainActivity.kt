@@ -3,6 +3,7 @@ package com.soundforge.eq.soundforge_mobile
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,6 +35,7 @@ class MainActivity : FlutterActivity() {
         private const val DSP_CHANNEL = "com.soundforge.eq/dsp"
         private const val TELEMETRY_CHANNEL = "com.soundforge.eq/telemetry"
         private const val FFT_CHANNEL = "com.soundforge.eq/fft"
+        private const val SUPPORT_CHANNEL = "com.soundforge.eq/support"
         private const val PREFS_NAME = "soundforge_eq_prefs"
         private const val PREFS_AI_VAULT = "soundforge_ai_vault"
         private const val KEY_PRESETS = "saved_presets_json"
@@ -46,7 +48,18 @@ class MainActivity : FlutterActivity() {
         private const val REQ_PICK_TEXT_FILE = 1002
         private const val REQ_EXPORT_TEXT_FILE = 1003
         private const val REQ_RECORD_AUDIO = 1004
+        private const val REQ_UPI_PAY = 1005
         private const val MAX_IMPORT_BYTES = 512 * 1024
+        private val PREFERRED_UPI_PACKAGES = listOf(
+            "com.google.android.apps.nbu.paisa.user",
+            "com.phonepe.app",
+            "net.one97.paytm",
+            "in.org.npci.upiapp",
+        )
+        private val ALLOWED_SUPPORT_HOSTS = setOf(
+            "buymeacoffee.com",
+            "www.buymeacoffee.com",
+        )
     }
 
     private var eventSink: EventChannel.EventSink? = null
@@ -55,6 +68,7 @@ class MainActivity : FlutterActivity() {
     private var pendingExportResult: MethodChannel.Result? = null
     private var pendingExportContent: String? = null
     private var pendingAudioPermResult: MethodChannel.Result? = null
+    private var pendingUpiResult: MethodChannel.Result? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val stateListener: () -> Unit = {
@@ -334,6 +348,106 @@ class MainActivity : FlutterActivity() {
                     fftSink = null
                 }
             })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SUPPORT_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInstalledUpiApps" -> {
+                        try {
+                            val probe = Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay"))
+                            val resolved = packageManager.queryIntentActivities(probe, 0)
+                            val seen = mutableSetOf<String>()
+                            val apps = mutableListOf<Map<String, String>>()
+                            for (ri in resolved) {
+                                val pkg = ri.activityInfo?.packageName ?: continue
+                                if (!seen.add(pkg)) continue
+                                val label = ri.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+                                apps.add(
+                                    mapOf(
+                                        "packageName" to pkg,
+                                        "label" to if (label.isNotEmpty()) label else pkg,
+                                    )
+                                )
+                            }
+                            apps.sortWith(
+                                compareBy<Map<String, String>> { app ->
+                                    val idx = PREFERRED_UPI_PACKAGES.indexOf(app["packageName"])
+                                    if (idx >= 0) idx else PREFERRED_UPI_PACKAGES.size
+                                }.thenBy { it["label"]?.lowercase().orEmpty() }
+                            )
+                            result.success(apps)
+                        } catch (t: Throwable) {
+                            result.error("UPI_QUERY_FAILED", t.message ?: "Unable to query UPI apps", null)
+                        }
+                    }
+                    "launchUpiPayment" -> {
+                        if (pendingUpiResult != null) {
+                            result.error("BUSY", "A UPI app request is already open.", null)
+                            return@setMethodCallHandler
+                        }
+                        val rawUri = call.argument<String>("uri")?.trim().orEmpty()
+                        val targetPkg = call.argument<String>("packageName")?.trim().orEmpty()
+                        val parsed = Uri.parse(rawUri)
+                        if (!rawUri.startsWith("upi://pay?") || parsed.scheme != "upi" || parsed.host != "pay") {
+                            result.error("INVALID_UPI_URI", "Invalid UPI payment URI.", null)
+                            return@setMethodCallHandler
+                        }
+                        val intent = Intent(Intent.ACTION_VIEW, parsed)
+                        if (targetPkg.isNotEmpty()) {
+                            val probe = Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")).apply { setPackage(targetPkg) }
+                            val matches = packageManager.queryIntentActivities(probe, 0)
+                            if (matches.isEmpty()) {
+                                result.error("NO_UPI_APP", "Selected UPI app is not available.", null)
+                                return@setMethodCallHandler
+                            }
+                            intent.setPackage(targetPkg)
+                        } else {
+                            val matches = packageManager.queryIntentActivities(intent, 0)
+                            if (matches.isEmpty()) {
+                                result.error("NO_UPI_APP", "No compatible UPI app found on this device.", null)
+                                return@setMethodCallHandler
+                            }
+                        }
+                        try {
+                            pendingUpiResult = result
+                            val launchIntent = if (targetPkg.isNotEmpty()) {
+                                intent
+                            } else {
+                                Intent.createChooser(intent, "Pay with UPI app")
+                            }
+                            startActivityForResult(launchIntent, REQ_UPI_PAY)
+                        } catch (_: ActivityNotFoundException) {
+                            pendingUpiResult = null
+                            result.error("NO_UPI_APP", "No compatible UPI app found on this device.", null)
+                        } catch (t: Throwable) {
+                            pendingUpiResult = null
+                            result.error("LAUNCH_FAILED", t.message ?: "Unable to launch UPI app.", null)
+                        }
+                    }
+                    "openExternalHttpsUrl" -> {
+                        val rawUrl = call.argument<String>("url")?.trim().orEmpty()
+                        val parsed = Uri.parse(rawUrl)
+                        val scheme = parsed.scheme?.lowercase().orEmpty()
+                        val host = parsed.host?.lowercase().orEmpty()
+                        if (scheme != "https" || host !in ALLOWED_SUPPORT_HOSTS || parsed.userInfo != null) {
+                            result.error("INVALID_URL", "Unsupported external support URL.", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val viewIntent = Intent(Intent.ACTION_VIEW, parsed).apply {
+                                addCategory(Intent.CATEGORY_BROWSABLE)
+                            }
+                            startActivity(viewIntent)
+                            result.success(true)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("NO_BROWSER", "No browser app found to open this link.", null)
+                        } catch (t: Throwable) {
+                            result.error("LAUNCH_FAILED", t.message ?: "Unable to open browser.", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -410,10 +524,30 @@ class MainActivity : FlutterActivity() {
             } catch (t: Throwable) {
                 pending.error("WRITE_ERROR", t.message, null)
             }
+        } else if (requestCode == REQ_UPI_PAY) {
+            val pending = pendingUpiResult ?: return
+            pendingUpiResult = null
+            val rawResponse = data?.getStringExtra("response").orEmpty()
+            val statusMatch = Regex("""(?:^|&)Status=([A-Za-z_]+)""", RegexOption.IGNORE_CASE).find(rawResponse)
+            val cleanStatus = statusMatch?.groupValues?.getOrNull(1)?.uppercase()?.take(24).orEmpty()
+            // Never mark direct client-side UPI intent callbacks as verified/successful.
+            val outcome = when {
+                cleanStatus == "FAILURE" || cleanStatus == "FAILED" -> "failed"
+                resultCode == Activity.RESULT_CANCELED && (cleanStatus.isEmpty() || cleanStatus == "CANCEL" || cleanStatus == "CANCELLED") -> "returned_cancelled"
+                else -> "pending_unverified"
+            }
+            pending.success(
+                mapOf(
+                    "outcome" to outcome,
+                    "verified" to false,
+                    "upiResponseStatus" to cleanStatus,
+                )
+            )
         }
     }
 
     override fun onDestroy() {
+        pendingUpiResult = null
         DspEngineState.removeListener(stateListener)
         DspEngineState.removeFftListener(fftListener)
         super.onDestroy()

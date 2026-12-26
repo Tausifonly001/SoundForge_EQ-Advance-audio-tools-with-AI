@@ -1,9 +1,11 @@
 // SoundForge EQ — Copyright (c) 2026 Tausifonly001 — All Rights Reserved.
-const CACHE_NAME = 'soundforge-eq-v3';
+const CACHE_NAME = 'soundforge-eq-v4';
 const SHELL_ASSETS = [
     './index.php',
     './manifest.json',
     './assets/css/style.css',
+    './assets/js/supportConfig.js',
+    './assets/js/qrGenerator.js',
     './assets/js/autoeqCatalog.js',
     './assets/js/audioEngine.js',
     './assets/js/visualizer.js',

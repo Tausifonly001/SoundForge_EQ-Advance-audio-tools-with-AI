@@ -46,12 +46,11 @@ const List<AiProviderPreset> kAiProviders = [
     id: 'groq',
     label: 'Groq',
     baseUrl: 'https://api.groq.com/openai/v1',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-120b',
     suggestedModels: [
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
-      'meta-llama/llama-4-scout-17b-16e-instruct',
-      'qwen/qwen3-32b',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'qwen/qwen3.8-27b',
     ],
     hint: 'Bas apni Groq key dalein (console.groq.com/keys) — best model khud select hoga',
   ),
@@ -93,6 +92,41 @@ const List<AiProviderPreset> kAiProviders = [
     hint: 'Koi bhi OpenAI-compatible Base URL dalein (Model blank chhodne par auto-discover hoga)',
   ),
 ];
+
+// Retired Groq models mapped to Groq's current supported replacements (as of Dec 2026).
+const Map<String, String> kDeprecatedGroqModelReplacements = {
+  'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+  'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+  'meta-llama/llama-4-scout-17b-16e-instruct': 'openai/gpt-oss-120b',
+  'qwen/qwen3-32b': 'openai/gpt-oss-120b',
+  'qwen/qwen3.6-27b': 'qwen/qwen3.8-27b',
+};
+
+bool isGroqEndpoint(String providerId, String baseUrl) {
+  if (providerId.trim().toLowerCase() == 'groq') return true;
+  final parsed = Uri.tryParse(baseUrl.trim());
+  return parsed != null && parsed.host.toLowerCase() == 'api.groq.com';
+}
+
+bool isDeprecatedGroqModel(String modelId) {
+  return kDeprecatedGroqModelReplacements.containsKey(modelId.trim());
+}
+
+class AiConfigMigrationResult {
+  final AiProviderConfig config;
+  final bool migrated;
+  final String? previousModel;
+  final String? newModel;
+  final String? notice;
+
+  const AiConfigMigrationResult({
+    required this.config,
+    required this.migrated,
+    this.previousModel,
+    this.newModel,
+    this.notice,
+  });
+}
 
 AiProviderPreset findAiProviderPreset(String id) {
   return kAiProviders.firstWhere(
@@ -160,21 +194,49 @@ class AiProviderConfig {
   @override
   int get hashCode => Object.hash(providerId, baseUrl.trim(), model.trim(), apiKey.trim(), autoSelectModel);
 
-  factory AiProviderConfig.fromJson(Map<String, dynamic> json) {
+  factory AiProviderConfig.fromJson(Map<String, dynamic> json) =>
+      AiProviderConfig.fromJsonWithMigration(json).config;
+
+  static AiConfigMigrationResult fromJsonWithMigration(Map<String, dynamic> json) {
     final pid = (json['providerId']?.toString() ?? 'openrouter').trim();
     final preset = findAiProviderPreset(pid);
     final rawBase = json['baseUrl']?.toString().trim();
-    final rawModel = json['model']?.toString().trim();
+    final baseUrl = (rawBase != null && rawBase.isNotEmpty) ? rawBase : preset.baseUrl;
+    final rawModel = json['model']?.toString().trim() ?? '';
     final auto = json['autoSelectModel'] is bool ? json['autoSelectModel'] as bool : (pid != 'custom');
-    final cleanModel = (rawModel == null || rawModel.isEmpty || (auto && rawModel == 'allam-2-7b'))
-        ? preset.defaultModel
-        : rawModel;
-    return AiProviderConfig(
-      providerId: pid,
-      baseUrl: (rawBase != null && rawBase.isNotEmpty) ? rawBase : preset.baseUrl,
-      model: cleanModel,
-      apiKey: json['apiKey']?.toString() ?? '',
-      autoSelectModel: auto,
+
+    var cleanModel = rawModel.isEmpty ? preset.defaultModel : rawModel;
+    var migrated = false;
+    String? previousModel;
+    String? notice;
+
+    if (isGroqEndpoint(pid, baseUrl) && isDeprecatedGroqModel(rawModel)) {
+      final replacement = kDeprecatedGroqModelReplacements[rawModel]!;
+      cleanModel = replacement;
+      migrated = true;
+      previousModel = rawModel;
+      notice = auto
+          ? 'Saved Groq model "$rawModel" was shut down and updated to "$replacement".'
+          : 'Your manually selected Groq model "$rawModel" was shut down and switched to "$replacement". You can change it in API Key Setup.';
+    } else if (auto && rawModel == 'allam-2-7b') {
+      cleanModel = preset.defaultModel;
+      migrated = true;
+      previousModel = rawModel;
+      notice = 'Legacy model "$rawModel" was switched to "${preset.defaultModel}" (Auto-Model).';
+    }
+
+    return AiConfigMigrationResult(
+      config: AiProviderConfig(
+        providerId: pid,
+        baseUrl: baseUrl,
+        model: cleanModel,
+        apiKey: json['apiKey']?.toString() ?? '',
+        autoSelectModel: auto,
+      ),
+      migrated: migrated,
+      previousModel: previousModel,
+      newModel: migrated ? cleanModel : null,
+      notice: notice,
     );
   }
 }
@@ -521,7 +583,7 @@ Map<String, dynamic> extractJsonObjectFromLlmText(String rawContent) {
     }
     return Map<String, dynamic>.from(decoded);
   } on FormatException {
-    throw const AiTuningException('AI returned malformed JSON. Try tapping Tune again or pick llama-3.3-70b-versatile / gemini-2.5-flash.');
+    throw const AiTuningException('AI returned malformed JSON. Try tapping Tune again or pick openai/gpt-oss-120b / gemini-2.5-flash.');
   }
 }
 
@@ -603,8 +665,8 @@ class AiSoundTunerClient {
     if (suggestedIdx >= 0) return suggestedIdx;
     final lower = id.toLowerCase();
     if (lower.endsWith(':free')) return 20;
-    if (lower.contains('llama-3.3-70b') || lower.contains('gemini-2.5') || lower.contains('gpt-4o')) return 30;
-    if (lower.contains('llama-3.1') || lower.contains('qwen') || lower.contains('deepseek') || lower.contains('mistral')) return 40;
+    if (lower.contains('gpt-oss-120b') || lower.contains('llama-3.3-70b') || lower.contains('gemini-2.5') || lower.contains('gpt-4o')) return 30;
+    if (lower.contains('gpt-oss-20b') || lower.contains('llama-3.1') || lower.contains('qwen') || lower.contains('deepseek') || lower.contains('mistral')) return 40;
     if (lower.startsWith('allam')) return 200;
     return 100;
   }
@@ -629,6 +691,7 @@ class AiSoundTunerClient {
     final decoded = jsonDecode(resp.body);
     if (decoded is Map && decoded['data'] is List) {
       final preset = findAiProviderPreset(cfg.providerId);
+      final groqEndpoint = isGroqEndpoint(cfg.providerId, cfg.baseUrl);
       final ids = (decoded['data'] as List)
           .whereType<Map>()
           .map((m) {
@@ -638,7 +701,7 @@ class AiSoundTunerClient {
             }
             return id.trim();
           })
-          .where((id) => id.isNotEmpty && !_isNonChatAudioOrSafetyModel(id))
+          .where((id) => id.isNotEmpty && !_isNonChatAudioOrSafetyModel(id) && !(groqEndpoint && isDeprecatedGroqModel(id)))
           .toSet()
           .toList();
       ids.sort((a, b) {
@@ -653,6 +716,7 @@ class AiSoundTunerClient {
 
   List<String> _buildInitialCandidates(AiProviderConfig config) {
     final preset = findAiProviderPreset(config.providerId);
+    final groqEndpoint = isGroqEndpoint(config.providerId, config.baseUrl);
     final cacheKey = '${config.providerId}|${config.baseUrl.trim()}';
     final cached = _cachedModelsByEndpoint[cacheKey] ?? const <String>[];
     final lastGood = _lastWorkingModels[cacheKey];
@@ -665,7 +729,7 @@ class AiSoundTunerClient {
     final out = <String>[];
     void addCandidate(String? id) {
       final t = id?.trim() ?? '';
-      if (t.isNotEmpty && !_isNonChatAudioOrSafetyModel(t) && seen.add(t)) {
+      if (t.isNotEmpty && !_isNonChatAudioOrSafetyModel(t) && !(groqEndpoint && isDeprecatedGroqModel(t)) && seen.add(t)) {
         out.add(t);
       }
     }

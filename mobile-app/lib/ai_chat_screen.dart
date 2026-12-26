@@ -220,6 +220,35 @@ class _AiChatScreenState extends State<AiChatScreen> {
           child: Column(
             children: [
               if (_showSetup) _buildSetupPanel(p, preset),
+              if (_dsp.aiMigrationNotice != null)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: p.cyanAccent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: p.cyanAccent.withValues(alpha: 0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline_rounded, size: 16, color: p.cyanAccent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _dsp.aiMigrationNotice!,
+                          style: TextStyle(fontSize: 11.5, color: p.textPrimary, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                        icon: Icon(Icons.close_rounded, size: 16, color: p.textMuted),
+                        onPressed: () => _dsp.dismissAiMigrationNotice(),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
                 child: msgs.isEmpty && !_dsp.aiBusy
                     ? _buildEmptyChatWelcome(p)
