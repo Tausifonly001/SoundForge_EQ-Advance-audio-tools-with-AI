@@ -53,7 +53,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Resolve version & release metadata
         id: meta
@@ -124,7 +124,7 @@ jobs:
           echo "Resolved build: ${RAW_VERSION} (${SHORT_SHA}) -> tag=${RELEASE_TAG}, apk=${VERSIONED_APK_NAME}, publish=${SHOULD_PUBLISH}"
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -272,7 +272,7 @@ jobs:
           rm -f "${RUNNER_TEMP}/soundforge-release.jks" mobile-app/android/key.properties
 
       - name: Upload APK build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: SoundForge-EQ-${{ steps.meta.outputs.release_tag }}-${{ steps.meta.outputs.short_sha }}
           path: |
