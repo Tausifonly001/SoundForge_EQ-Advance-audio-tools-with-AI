@@ -330,7 +330,7 @@ void main() {
 
     final dsp = DspController();
     await tester.binding.setSurfaceSize(const Size(320, 640));
-    await tester.pumpWidget(SoundForgeApp(dsp: dsp));
+    await tester.pumpWidget(SoundForgeApp(dsp: dsp, showStartupSupportDialog: false));
     await tester.pumpAndSettle();
 
     expect(find.text('Game'), findsOneWidget);

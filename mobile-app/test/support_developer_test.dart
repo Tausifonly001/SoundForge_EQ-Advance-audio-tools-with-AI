@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:soundforge_mobile/dsp_engine.dart';
+import 'package:soundforge_mobile/main.dart';
 import 'package:soundforge_mobile/studio_theme.dart';
 import 'package:soundforge_mobile/support_developer.dart';
 import 'package:soundforge_mobile/support_developer_screen.dart';
@@ -229,5 +231,69 @@ void main() {
     await tester.ensureVisible(find.text('Back to SoundForge EQ'));
     await tester.tap(find.text('Back to SoundForge EQ'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Startup Support popup appears on app launch, dismisses cleanly, and header Support button opens screen', (tester) async {
+    final dsp = DspController();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      dsp.dispose();
+    });
+
+    // Launch real default SoundForgeApp (showStartupSupportDialog defaults to true)
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(SoundForgeApp(dsp: dsp));
+    await tester.pumpAndSettle();
+
+    // Startup popup is visible immediately with clear Support + Dismiss actions
+    expect(find.byType(SupportDeveloperStartupDialog), findsOneWidget);
+    expect(find.byKey(const Key('support-popup-cta')), findsOneWidget);
+    expect(find.byKey(const Key('support-popup-later')), findsOneWidget);
+    expect(find.byKey(const Key('support-popup-close')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Dismiss via "Maybe Later" proceeds straight into the app
+    await tester.tap(find.byKey(const Key('support-popup-later')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SupportDeveloperStartupDialog), findsNothing);
+    expect(find.text('SoundForge EQ'), findsOneWidget);
+
+    // Header "Support" button is immediately visible without opening menus
+    expect(find.byKey(const Key('header-support-button')), findsOneWidget);
+    expect(find.text('Support'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('header-support-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SupportDeveloperScreen), findsOneWidget);
+    expect(find.byKey(const Key('support-upi-qr')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Verify popup CTA also navigates straight to SupportDeveloperScreen (landscape + Daylight)
+    await tester.tap(find.byTooltip('Back to SoundForge EQ'));
+    await tester.pumpAndSettle();
+    dsp.setThemeMode(StudioThemeMode.daylightStudio);
+    await tester.binding.setSurfaceSize(const Size(840, 480));
+    await tester.pumpAndSettle();
+
+    showSupportDeveloperPopup(
+      tester.element(find.byType(SoundForgeHomePage)),
+      palette: StudioPalette.daylightStudio,
+      onOpenSupportScreen: () {
+        Navigator.of(tester.element(find.byType(SoundForgeHomePage))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const SupportDeveloperScreen(palette: StudioPalette.daylightStudio),
+          ),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SupportDeveloperStartupDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('support-popup-cta')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SupportDeveloperScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -22,8 +22,13 @@ void main() {
 
 class SoundForgeApp extends StatefulWidget {
   final DspController? dsp;
+  final bool showStartupSupportDialog;
 
-  const SoundForgeApp({super.key, this.dsp});
+  const SoundForgeApp({
+    super.key,
+    this.dsp,
+    this.showStartupSupportDialog = true,
+  });
 
   @override
   State<SoundForgeApp> createState() => _SoundForgeAppState();
@@ -62,15 +67,23 @@ class _SoundForgeAppState extends State<SoundForgeApp> {
       title: 'SoundForge EQ',
       debugShowCheckedModeBanner: false,
       theme: palette.toThemeData(),
-      home: SoundForgeHomePage(dsp: _dsp),
+      home: SoundForgeHomePage(
+        dsp: _dsp,
+        showStartupSupportDialog: widget.showStartupSupportDialog,
+      ),
     );
   }
 }
 
 class SoundForgeHomePage extends StatefulWidget {
   final DspController dsp;
+  final bool showStartupSupportDialog;
 
-  const SoundForgeHomePage({super.key, required this.dsp});
+  const SoundForgeHomePage({
+    super.key,
+    required this.dsp,
+    this.showStartupSupportDialog = true,
+  });
 
   @override
   State<SoundForgeHomePage> createState() => _SoundForgeHomePageState();
@@ -83,6 +96,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
   final Map<EqBandGroup, String> _lastSelectedByGroup = {};
   final TextEditingController _presetTitleCtrl = TextEditingController();
   late final AnimationController _pulseCtrl;
+  bool _startupSupportShown = false;
 
   DspController get _dsp => widget.dsp;
   StudioPalette get _p => StudioPalette.forMode(_dsp.themeMode);
@@ -96,6 +110,17 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     );
     _dsp.addListener(_onDspChanged);
     _syncPulseState();
+    if (widget.showStartupSupportDialog) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _startupSupportShown) return;
+        _startupSupportShown = true;
+        showSupportDeveloperPopup(
+          context,
+          palette: _p,
+          onOpenSupportScreen: _openSupportDeveloperScreen,
+        );
+      });
+    }
   }
 
   void _onDspChanged() {
@@ -551,7 +576,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
                       height: 30,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       decoration: BoxDecoration(
                         color: _dsp.gamingConfig.active
                             ? p.emeraldOk.withValues(alpha: 0.16)
@@ -567,19 +592,21 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                         children: [
                           Icon(
                             _dsp.gamingConfig.active ? Icons.bolt_rounded : Icons.sports_esports_rounded,
-                            size: 14,
+                            size: 13.5,
                             color: _dsp.gamingConfig.active ? p.emeraldOk : p.skyAccent,
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Flexible(
-                            child: Text(
-                              'Game',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: _dsp.gamingConfig.active ? p.emeraldOk : p.textPrimary,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Game',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: _dsp.gamingConfig.active ? p.emeraldOk : p.textPrimary,
+                                ),
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -597,7 +624,7 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
                       height: 30,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       decoration: BoxDecoration(
                         color: _dsp.aiConfig.hasApiKey
                             ? p.cyanAccent.withValues(alpha: 0.16)
@@ -612,22 +639,73 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                         children: [
                           Icon(
                             Icons.auto_awesome_rounded,
-                            size: 14,
+                            size: 13.5,
                             color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Flexible(
-                            child: Text(
-                              'AI Chat',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'AI Chat',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
+                                ),
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Tooltip(
+                  message: 'Support the Developer',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const Key('header-support-button'),
+                      onTap: _openSupportDeveloperScreen,
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        decoration: BoxDecoration(
+                          color: p.coralPeak.withValues(alpha: p.isDark ? 0.13 : 0.10),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: p.coralPeak.withValues(alpha: 0.42),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.favorite_rounded,
+                              size: 13.5,
+                              color: p.coralPeak,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Support',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.coralPeak,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

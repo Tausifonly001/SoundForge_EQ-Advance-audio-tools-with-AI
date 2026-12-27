@@ -579,3 +579,225 @@ class _SupportDeveloperScreenState extends State<SupportDeveloperScreen> {
     );
   }
 }
+
+/// Prominent, user-friendly startup popup inviting voluntary developer support.
+/// Always easily dismissible (barrier tap, close icon, or "Maybe Later") so users
+/// can proceed straight into SoundForge EQ with zero friction.
+Future<void> showSupportDeveloperPopup(
+  BuildContext context, {
+  required StudioPalette palette,
+  required VoidCallback onOpenSupportScreen,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (ctx) => SupportDeveloperStartupDialog(
+      palette: palette,
+      onDismiss: () => Navigator.of(ctx).pop(),
+      onSupport: () {
+        Navigator.of(ctx).pop();
+        onOpenSupportScreen();
+      },
+    ),
+  );
+}
+
+class SupportDeveloperStartupDialog extends StatelessWidget {
+  final StudioPalette palette;
+  final VoidCallback onDismiss;
+  final VoidCallback onSupport;
+
+  const SupportDeveloperStartupDialog({
+    super.key,
+    required this.palette,
+    required this.onDismiss,
+    required this.onSupport,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    return Dialog(
+      backgroundColor: p.cardBg,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: p.cyanAccent.withValues(alpha: 0.35)),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 14, 14, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          p.coralPeak.withValues(alpha: p.isDark ? 0.24 : 0.16),
+                          p.cyanAccent.withValues(alpha: p.isDark ? 0.20 : 0.12),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: p.coralPeak.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.favorite_rounded,
+                      size: 23,
+                      color: p.coralPeak,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Support the Developer',
+                            style: TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              color: p.textPrimary,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Optional • App stays 100% free',
+                            style: studioMonoStyle(
+                              fontSize: 9.8,
+                              color: p.cyanAccent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('support-popup-close'),
+                    tooltip: 'Close',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close_rounded, size: 20, color: p.textMuted),
+                    onPressed: onDismiss,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Enjoying SoundForge EQ? Every EQ engine, Gaming Mode tool, and AI tuner remains completely free. If this app improves your audio or gaming experience, a voluntary tip helps keep development going.',
+                style: TextStyle(
+                  fontSize: 12.6,
+                  height: 1.45,
+                  color: p.textMuted,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: p.bgCanvas,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: p.borderLine),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.qr_code_2_rounded, size: 16, color: p.cyanAccent),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'India UPI / QR',
+                              style: TextStyle(
+                                fontSize: 11.2,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: p.bgCanvas,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: p.borderLine),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.coffee_rounded, size: 16, color: p.amberWarn),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Buy Me a Coffee',
+                              style: TextStyle(
+                                fontSize: 11.2,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                key: const Key('support-popup-cta'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.cyanAccent,
+                  foregroundColor: p.onAccent,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: onSupport,
+                icon: const Icon(Icons.favorite_rounded, size: 17),
+                label: const Text(
+                  'Support the Developer',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                key: const Key('support-popup-later'),
+                style: TextButton.styleFrom(
+                  foregroundColor: p.textMuted,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+                onPressed: onDismiss,
+                child: const Text(
+                  'Maybe Later',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -177,7 +177,7 @@ void main() {
   });
 
   testWidgets('SoundForgeApp renders themes, 5 tabs, L/R split, AutoEQ DB & landscape layout', (WidgetTester tester) async {
-    await tester.pumpWidget(const SoundForgeApp());
+    await tester.pumpWidget(const SoundForgeApp(showStartupSupportDialog: false));
     await tester.pump();
 
     expect(find.text('SoundForge EQ'), findsOneWidget);
@@ -803,7 +803,7 @@ void main() {
       },
     );
 
-    await tester.pumpWidget(SoundForgeApp(dsp: mockDsp));
+    await tester.pumpWidget(SoundForgeApp(dsp: mockDsp, showStartupSupportDialog: false));
     await tester.pump();
 
     expect(find.text('AI Chat'), findsOneWidget);
@@ -1093,7 +1093,7 @@ void main() {
 
   testWidgets('Native engine failure never reports active DSP status in header bar', (WidgetTester tester) async {
     final dsp = DspController();
-    await tester.pumpWidget(SoundForgeApp(dsp: dsp));
+    await tester.pumpWidget(SoundForgeApp(dsp: dsp, showStartupSupportDialog: false));
     await tester.pump();
 
     dsp.serviceRunning = true;
@@ -1117,7 +1117,7 @@ void main() {
 
   testWidgets('31-Band EQ pill navigation shows only Bass, Mids, or Highs bands exclusively', (WidgetTester tester) async {
     final dsp = DspController();
-    await tester.pumpWidget(SoundForgeApp(dsp: dsp));
+    await tester.pumpWidget(SoundForgeApp(dsp: dsp, showStartupSupportDialog: false));
     await tester.pump();
 
     // Switch to 31-Band console
