@@ -38,11 +38,86 @@ class SoundForgeService : Service() {
         const val NOTIFICATION_ID = 4041
         const val ACTION_TOGGLE_BYPASS = "com.soundforge.eq.ACTION_TOGGLE_BYPASS"
         const val ACTION_CYCLE_PRESET = "com.soundforge.eq.ACTION_CYCLE_PRESET"
+        const val ACTION_TOGGLE_GAMING_MODE = "com.soundforge.eq.ACTION_TOGGLE_GAMING_MODE"
         const val ACTION_STOP_SERVICE = "com.soundforge.eq.ACTION_STOP_SERVICE"
         private const val EFFECT_PRIORITY = Int.MAX_VALUE / 2
 
         @Volatile
         var activeInstance: SoundForgeService? = null
+
+        @RequiresApi(Build.VERSION_CODES.P)
+        data class DynamicsConfigSpec(
+            val config: DynamicsProcessing.Config,
+            val variant: Int,
+            val preferredFrameMs: Float,
+            val preEqInUse: Boolean,
+            val mbcInUse: Boolean,
+            val postEqInUse: Boolean,
+            val limiterInUse: Boolean,
+            val stagesSummary: String
+        )
+
+        /**
+         * Builds the live DynamicsProcessing.Config for either normal Studio Mode
+         * (VARIANT_FAVOR_FREQUENCY_RESOLUTION @ 20 ms, all 4 stages ready) or
+         * Gaming Mode Low-Latency DSP (VARIANT_FAVOR_TIME_RESOLUTION @ 10/5 ms,
+         * unnecessary stages omitted so Android skips allocating/running them).
+         */
+        @RequiresApi(Build.VERSION_CODES.P)
+        fun buildDynamicsConfigForCurrentMode(
+            channels: Int,
+            overrideVariant: Int? = null,
+            overrideFrameMs: Float? = null
+        ): DynamicsConfigSpec {
+            val isGamingLowLat = DspEngineState.gamingModeActive &&
+                DspEngineState.gamingModeProfile == "low_latency_dsp"
+            val variant = overrideVariant ?: if (isGamingLowLat) {
+                DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION
+            } else {
+                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION
+            }
+            val frameMs = overrideFrameMs ?: if (isGamingLowLat) {
+                DspEngineState.gamingPreferredFrameMs.coerceIn(5.0f, 20.0f)
+            } else {
+                20.0f
+            }
+            val preEqInUse = if (isGamingLowLat) DspEngineState.gamingKeepEqEnabled else true
+            val mbcInUse = if (isGamingLowLat) !DspEngineState.gamingBypassMbc else true
+            val postEqInUse = if (isGamingLowLat) !DspEngineState.gamingBypassPostEq else true
+            val limiterInUse = if (isGamingLowLat) DspEngineState.gamingKeepLimiterEnabled else true
+
+            val cfg = DynamicsProcessing.Config.Builder(
+                variant,
+                channels,
+                preEqInUse,
+                if (preEqInUse) DspEngineState.DEFAULT_PRE_EQ_CUTOFFS.size else 0,
+                mbcInUse,
+                if (mbcInUse) DspEngineState.MBC_CUTOFFS.size else 0,
+                postEqInUse,
+                if (postEqInUse) DspEngineState.DEFAULT_PRE_EQ_CUTOFFS.size else 0,
+                limiterInUse
+            )
+                .setPreferredFrameDuration(frameMs)
+                .build()
+
+            val parts = buildList {
+                if (preEqInUse) add("PreEQ")
+                if (mbcInUse) add("MBC")
+                if (postEqInUse) add("PostEQ")
+                if (limiterInUse) add("Lim")
+            }
+            val summary = if (parts.isEmpty()) "Gain Only" else parts.joinToString("+")
+            return DynamicsConfigSpec(
+                config = cfg,
+                variant = variant,
+                preferredFrameMs = frameMs,
+                preEqInUse = preEqInUse,
+                mbcInUse = mbcInUse,
+                postEqInUse = postEqInUse,
+                limiterInUse = limiterInUse,
+                stagesSummary = summary
+            )
+        }
 
         fun queryDeviceCapabilities() {
             try {
@@ -181,12 +256,14 @@ class SoundForgeService : Service() {
     ) : SessionEffect {
         private val dp: DynamicsProcessing
         private val channelCount: Int
+        private val configSpec: DynamicsConfigSpec
+        private val skipVirtualizer = DspEngineState.gamingModeActive && DspEngineState.gamingBypassVirtualizer
         private val virtualizer: Virtualizer? = try {
-            if (DspEngineState.hasVirtualizer) Virtualizer(EFFECT_PRIORITY, sessionId) else null
+            if (!skipVirtualizer && DspEngineState.hasVirtualizer) Virtualizer(EFFECT_PRIORITY, sessionId) else null
         } catch (_: Throwable) {
             null
         }
-        override val engineType: String = "DynamicsProcessing 24-Band Pre+Post"
+        override val engineType: String
 
         @Volatile override var hasControl: Boolean = true
         @Volatile override var effectEnabled: Boolean = true
@@ -208,16 +285,66 @@ class SoundForgeService : Service() {
         private var released = false
 
         init {
-            var created: DynamicsProcessing?
-            var chosenChannels = 2
-            try {
-                created = DynamicsProcessing(EFFECT_PRIORITY, sessionId, buildConfig(2))
-            } catch (_: Throwable) {
-                chosenChannels = 1
-                created = DynamicsProcessing(EFFECT_PRIORITY, sessionId, buildConfig(1))
+            val isGamingLowLat = DspEngineState.gamingModeActive &&
+                DspEngineState.gamingModeProfile == "low_latency_dsp"
+            val candidateVariants = if (isGamingLowLat) {
+                listOf(
+                    DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION,
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION
+                )
+            } else {
+                listOf(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION)
             }
-            dp = created!!
+            val candidateFrames = if (isGamingLowLat) {
+                listOf(DspEngineState.gamingPreferredFrameMs.coerceIn(5.0f, 20.0f), 10.0f, 20.0f).distinct()
+            } else {
+                listOf(20.0f)
+            }
+
+            var created: DynamicsProcessing? = null
+            var chosenChannels = 2
+            var chosenSpec: DynamicsConfigSpec? = null
+            var lastInitError: Throwable? = null
+
+            outer@ for (ch in listOf(2, 1)) {
+                for (variant in candidateVariants) {
+                    for (frameMs in candidateFrames) {
+                        try {
+                            val spec = buildDynamicsConfigForCurrentMode(ch, variant, frameMs)
+                            val inst = DynamicsProcessing(EFFECT_PRIORITY, sessionId, spec.config)
+                            created = inst
+                            chosenChannels = ch
+                            chosenSpec = spec
+                            break@outer
+                        } catch (t: Throwable) {
+                            lastInitError = t
+                        }
+                    }
+                }
+            }
+            if (created == null || chosenSpec == null) {
+                throw lastInitError ?: IllegalStateException("Unable to construct DynamicsProcessing")
+            }
+
+            dp = created
             channelCount = chosenChannels
+            configSpec = chosenSpec
+
+            // Read back REAL active config from the live native DynamicsProcessing instance
+            val readBack = try { dp.config } catch (_: Throwable) { null }
+            val actualVariant = readBack?.variant ?: configSpec.variant
+            val actualFrameMs = readBack?.preferredFrameDuration ?: configSpec.preferredFrameMs
+            val variantTag = if (actualVariant == DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION) {
+                "time_resolution"
+            } else {
+                "freq_resolution"
+            }
+            val variantShort = if (variantTag == "time_resolution") "Time-Res" else "Freq-Res"
+
+            DspEngineState.activeDpVariant = variantTag
+            DspEngineState.activeDpFrameDurationMs = actualFrameMs
+            DspEngineState.activeDpStagesSummary = configSpec.stagesSummary
+            engineType = "DynamicsProcessing ($variantShort @ ${actualFrameMs.roundToInt()}ms • ${configSpec.stagesSummary})"
 
             hasControl = try { dp.hasControl() } catch (_: Throwable) { true }
             controlLost = !hasControl
@@ -239,22 +366,6 @@ class SoundForgeService : Service() {
             }
 
             applyState()
-        }
-
-        private fun buildConfig(channels: Int): DynamicsProcessing.Config {
-            return DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                channels,
-                true,
-                DspEngineState.DEFAULT_PRE_EQ_CUTOFFS.size,
-                true,
-                DspEngineState.MBC_CUTOFFS.size,
-                true,
-                DspEngineState.DEFAULT_PRE_EQ_CUTOFFS.size,
-                true
-            )
-                .setPreferredFrameDuration(20.0f)
-                .build()
         }
 
         @Synchronized
@@ -300,13 +411,15 @@ class SoundForgeService : Service() {
 
             val gainsL = DspEngineState.preEqGains
             val gainsR = DspEngineState.preEqGainsRight
-            val eqEn = DspEngineState.preEqEnabled
+            val eqEn = DspEngineState.preEqEnabled && configSpec.preEqInUse
             val split = channelCount >= 2 && DspEngineState.channelSplitMode
-            val eqChanged = lastPreEqEnabled != eqEn ||
-                lastChannelSplitMode != split ||
-                lastPreEqGains == null ||
-                !lastPreEqGains!!.contentEquals(gainsL) ||
-                (split && (lastPreEqGainsRight == null || !lastPreEqGainsRight!!.contentEquals(gainsR)))
+            val eqChanged = configSpec.preEqInUse && (
+                lastPreEqEnabled != eqEn ||
+                    lastChannelSplitMode != split ||
+                    lastPreEqGains == null ||
+                    !lastPreEqGains!!.contentEquals(gainsL) ||
+                    (split && (lastPreEqGainsRight == null || !lastPreEqGainsRight!!.contentEquals(gainsR)))
+                )
 
             if (eqChanged) {
                 val preEqL = DynamicsProcessing.Eq(true, eqEn, DspEngineState.DEFAULT_PRE_EQ_CUTOFFS.size)
@@ -336,8 +449,8 @@ class SoundForgeService : Service() {
             }
 
             val postGains = DspEngineState.postEqGains
-            val postEn = DspEngineState.postEqEnabled
-            if (lastPostEqEnabled != postEn || lastPostEqGains == null || !lastPostEqGains!!.contentEquals(postGains)) {
+            val postEn = DspEngineState.postEqEnabled && configSpec.postEqInUse
+            if (configSpec.postEqInUse && (lastPostEqEnabled != postEn || lastPostEqGains == null || !lastPostEqGains!!.contentEquals(postGains))) {
                 val postEq = DynamicsProcessing.Eq(true, postEn, DspEngineState.DEFAULT_PRE_EQ_CUTOFFS.size)
                 for (i in DspEngineState.DEFAULT_PRE_EQ_CUTOFFS.indices) {
                     postEq.setBand(
@@ -355,7 +468,7 @@ class SoundForgeService : Service() {
                 "${it.enabled}|${it.cutoffHz}|${it.thresholdDb}|${it.ratio}|${it.kneeDb}|" +
                     "${it.attackMs}|${it.releaseMs}|${it.noiseGateDb}|${it.expanderRatio}|${it.preGainDb}|${it.postGainDb}"
             }
-            if (lastMbcSignature != mbcSig) {
+            if (configSpec.mbcInUse && lastMbcSignature != mbcSig) {
                 val mbc = DynamicsProcessing.Mbc(true, DspEngineState.mbcEnabled, bands.size)
                 for (i in bands.indices) {
                     val b = bands[i]
@@ -383,7 +496,7 @@ class SoundForgeService : Service() {
             val effLimiterPost = (DspEngineState.limiterPostGainDb + overflowBoost).coerceIn(-12.0f, 12.0f)
             val limSig = "${DspEngineState.limiterEnabled}|${DspEngineState.limiterThresholdDb}|" +
                 "${DspEngineState.limiterRatio}|${DspEngineState.limiterAttackMs}|${DspEngineState.limiterReleaseMs}|$effLimiterPost"
-            if (lastLimiterSignature != limSig) {
+            if (configSpec.limiterInUse && lastLimiterSignature != limSig) {
                 val limiter = DynamicsProcessing.Limiter(
                     true,
                     DspEngineState.limiterEnabled,
@@ -544,6 +657,7 @@ class SoundForgeService : Service() {
     private var receiverRegistered = false
     private var volumeReceiverRegistered = false
     private var lastAppliedGlobalMode: Boolean? = null
+    private var lastAppliedGamingConfigSeq: Int = -1
     private var diagnosticsPlayer: AudioDiagnosticsPlayer? = null
     private var visualizer: Visualizer? = null
     private var visualizerSessionId: Int = -1
@@ -657,6 +771,16 @@ class SoundForgeService : Service() {
                 DspEngineState.notifyChanged()
                 return START_STICKY
             }
+            ACTION_TOGGLE_GAMING_MODE -> {
+                DspEngineState.applyGamingConfigMap(mapOf("gamingModeActive" to !DspEngineState.gamingModeActive))
+                DspEngineState.persistNativeSnapshot(applicationContext)
+                reconcileSessionMode(forceRebuild = true)
+                applyConfigToAllEffects()
+                reconcileVisualizer()
+                updateNotification()
+                DspEngineState.notifyChanged()
+                return START_STICKY
+            }
             ACTION_CYCLE_PRESET -> {
                 DspEngineState.cycleNextQuickProfile(applicationContext)
                 applyConfigToAllEffects()
@@ -680,13 +804,14 @@ class SoundForgeService : Service() {
     fun applyLiveUpdate() {
         if (!DspEngineState.serviceRunning) return
         val modeChanged = lastAppliedGlobalMode != DspEngineState.globalMixMode
-        if (modeChanged) {
-            reconcileSessionMode()
+        val gamingChanged = lastAppliedGamingConfigSeq != DspEngineState.gamingConfigSeq
+        if (modeChanged || gamingChanged) {
+            reconcileSessionMode(forceRebuild = gamingChanged)
             publishSessionList()
         }
         applyConfigToAllEffects()
         reconcileVisualizer()
-        if (modeChanged) {
+        if (modeChanged || gamingChanged) {
             updateNotification()
             DspEngineState.notifyChanged()
         }
@@ -769,6 +894,8 @@ class SoundForgeService : Service() {
     private fun reconcileVisualizer() {
         val want = DspEngineState.serviceRunning &&
             !DspEngineState.bypassed &&
+            !DspEngineState.dspDetachedForGaming &&
+            !(DspEngineState.gamingModeActive && DspEngineState.gamingPauseVisualizer) &&
             DspEngineState.fftEnabled &&
             DspEngineState.fftPermissionGranted
         if (!want) {
@@ -891,8 +1018,22 @@ class SoundForgeService : Service() {
         deviceCallback = null
     }
 
-    private fun reconcileSessionMode() {
+    private fun reconcileSessionMode(forceRebuild: Boolean = false) {
         lastAppliedGlobalMode = DspEngineState.globalMixMode
+        lastAppliedGamingConfigSeq = DspEngineState.gamingConfigSeq
+
+        if (DspEngineState.dspDetachedForGaming) {
+            releaseAllEffects()
+            DspEngineState.activeDpVariant = "detached"
+            DspEngineState.activeDpFrameDurationMs = 0.0f
+            DspEngineState.activeDpStagesSummary = "Direct Pass-Through (0 DSP)"
+            return
+        }
+
+        if (forceRebuild) {
+            releaseAllEffects()
+        }
+
         if (DspEngineState.globalMixMode) {
             val nonGlobalIds = sessionEffects.keys.filter { it != 0 }
             for (id in nonGlobalIds) {
@@ -912,6 +1053,10 @@ class SoundForgeService : Service() {
     }
 
     private fun attachEffect(sessionId: Int, packageName: String) {
+        if (DspEngineState.dspDetachedForGaming) {
+            publishSessionList()
+            return
+        }
         detachEffect(sessionId)
         try {
             val onChange = { publishSessionList() }
@@ -919,9 +1064,15 @@ class SoundForgeService : Service() {
                 try {
                     DynamicsEffectHolder(sessionId, packageName, onChange)
                 } catch (_: Throwable) {
+                    DspEngineState.activeDpVariant = "legacy"
+                    DspEngineState.activeDpFrameDurationMs = 0.0f
+                    DspEngineState.activeDpStagesSummary = "Platform Equalizer"
                     LegacyEqualizerHolder(sessionId, packageName, onChange)
                 }
             } else {
+                DspEngineState.activeDpVariant = "legacy"
+                DspEngineState.activeDpFrameDurationMs = 0.0f
+                DspEngineState.activeDpStagesSummary = "Platform Equalizer"
                 LegacyEqualizerHolder(sessionId, packageName, onChange)
             }
             sessionEffects[sessionId] = holder
@@ -1029,13 +1180,24 @@ class SoundForgeService : Service() {
         val noNativeEngine = !DspEngineState.hasDynamicsProcessing && !DspEngineState.hasEqualizer
         val initError = DspEngineState.lastError != null && sessionEffects.isEmpty()
         val statusTitle = when {
-            noNativeEngine || initError -> "SoundForge EQ — ENGINE ERROR"
+            noNativeEngine -> "SoundForge EQ — ENGINE ERROR"
+            initError && !DspEngineState.dspDetachedForGaming -> "SoundForge EQ — ENGINE ERROR"
+            DspEngineState.dspDetachedForGaming -> "SoundForge Gaming — DIRECT PASS-THROUGH"
+            DspEngineState.gamingModeActive -> "SoundForge Gaming — LOW-LATENCY DSP"
             anyLost -> "SoundForge EQ — CONTROL LOST"
             DspEngineState.bypassed -> "SoundForge EQ — BYPASSED"
             else -> "SoundForge EQ • ${DspEngineState.activePresetName}"
         }
 
-        val modeLabel = if (DspEngineState.globalMixMode) "Legacy Session 0" else "Per-App Sessions"
+        val modeLabel = if (DspEngineState.dspDetachedForGaming) {
+            "0 ms app DSP"
+        } else if (DspEngineState.gamingModeActive) {
+            "Time-Res @ ${DspEngineState.activeDpFrameDurationMs.roundToInt()}ms"
+        } else if (DspEngineState.globalMixMode) {
+            "Legacy Session 0"
+        } else {
+            "Per-App Sessions"
+        }
         val statusText = "$modeLabel • ${DspEngineState.routeLabel} • ${sessionEffects.size} session(s)"
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

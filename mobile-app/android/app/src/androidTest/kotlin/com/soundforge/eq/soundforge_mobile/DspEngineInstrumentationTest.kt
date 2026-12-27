@@ -277,7 +277,7 @@ class DspEngineInstrumentationTest {
 
             assertTrue("Diagnostics AudioTrack session should attach native DSP effect", sessionAttached)
             val diagSession = DspEngineState.activeSessions.first { it.sessionId == DspEngineState.testSignalSessionId }
-            assertEquals("DynamicsProcessing 24-Band Pre+Post", diagSession.engineType)
+            assertTrue("Expected DynamicsProcessing engine, got ${diagSession.engineType}", diagSession.engineType.startsWith("DynamicsProcessing"))
             assertTrue(diagSession.hasControl)
             assertTrue(diagSession.effectEnabled)
             assertFalse(diagSession.controlLost)

@@ -49,6 +49,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_EXPORT_TEXT_FILE = 1003
         private const val REQ_RECORD_AUDIO = 1004
         private const val REQ_UPI_PAY = 1005
+        private const val REQ_BLUETOOTH_CONNECT = 1006
         private const val MAX_IMPORT_BYTES = 512 * 1024
         private val PREFERRED_UPI_PACKAGES = listOf(
             "com.google.android.apps.nbu.paisa.user",
@@ -68,6 +69,7 @@ class MainActivity : FlutterActivity() {
     private var pendingExportResult: MethodChannel.Result? = null
     private var pendingExportContent: String? = null
     private var pendingAudioPermResult: MethodChannel.Result? = null
+    private var pendingBtPermResult: MethodChannel.Result? = null
     private var pendingUpiResult: MethodChannel.Result? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -88,6 +90,8 @@ class MainActivity : FlutterActivity() {
             this,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
+        DspEngineState.bluetoothConnectPermissionGranted =
+            BluetoothLatencyInspector.hasBluetoothConnectPermission(this)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -279,6 +283,102 @@ class MainActivity : FlutterActivity() {
                             result.success(false)
                         }
                     }
+                    "getGamingDiagnostics" -> {
+                        refreshRecordAudioPermissionFlag()
+                        SoundForgeService.queryDeviceCapabilities()
+                        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        SoundForgeService.resolveCurrentOutputRoute(am)
+                        result.success(BluetoothLatencyInspector.inspect(applicationContext, am))
+                    }
+                    "requestBluetoothConnectPermission" -> {
+                        refreshRecordAudioPermissionFlag()
+                        if (DspEngineState.bluetoothConnectPermissionGranted || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                            result.success(true)
+                        } else if (pendingBtPermResult != null) {
+                            result.error("BUSY", "Bluetooth permission dialog already open", null)
+                        } else {
+                            pendingBtPermResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
+                                REQ_BLUETOOTH_CONNECT
+                            )
+                        }
+                    }
+                    "setGamingMode" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val args = call.arguments as? Map<String, Any?> ?: emptyMap()
+                        DspEngineState.applyGamingConfigMap(args)
+                        DspEngineState.persistNativeSnapshot(applicationContext)
+                        val svc = SoundForgeService.activeInstance
+                        if (svc != null && DspEngineState.serviceRunning) {
+                            svc.applyLiveUpdate()
+                        } else {
+                            DspEngineState.notifyChanged()
+                        }
+                        SoundForgeTileService.requestUpdate(applicationContext)
+                        result.success(DspEngineState.toTelemetryMap())
+                    }
+                    "runPipelineLatencyTest" -> {
+                        val ctx = applicationContext
+                        Thread({
+                            val res = LatencyBenchmarkEngine.measurePipelineLatency(ctx)
+                            mainHandler.post { result.success(res) }
+                        }, "SoundForge-PipelineBench").apply {
+                            isDaemon = true
+                            start()
+                        }
+                    }
+                    "startAcousticLatencyTest" -> {
+                        refreshRecordAudioPermissionFlag()
+                        if (!DspEngineState.fftPermissionGranted) {
+                            result.error("NO_MIC_PERMISSION", "Grant microphone permission first to run acoustic loopback measurement.", null)
+                        } else if (LatencyBenchmarkEngine.isAcousticTestRunning()) {
+                            result.error("BUSY", "Acoustic latency measurement already running.", null)
+                        } else {
+                            LatencyBenchmarkEngine.startAcousticLoopback(applicationContext) { res ->
+                                mainHandler.post { result.success(res) }
+                            }
+                        }
+                    }
+                    "cancelAcousticLatencyTest" -> {
+                        LatencyBenchmarkEngine.cancelAcousticTest()
+                        result.success(true)
+                    }
+                    "openBluetoothSettings" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_SETTINGS))
+                                result.success(false)
+                            } catch (t: Throwable) {
+                                result.error("SETTINGS_FAILED", t.message ?: "Unable to open Bluetooth settings", null)
+                            }
+                        }
+                    }
+                    "openSoundSettings" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+                            result.success(true)
+                        } catch (t: Throwable) {
+                            result.error("SETTINGS_FAILED", t.message ?: "Unable to open Sound settings", null)
+                        }
+                    }
+                    "openDeveloperOptions" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_SETTINGS))
+                                result.success(false)
+                            } catch (t: Throwable) {
+                                result.error("SETTINGS_FAILED", t.message ?: "Unable to open Developer Options", null)
+                            }
+                        }
+                    }
                     "saveAiConfigJson" -> {
                         val json = call.argument<String>("json") ?: ""
                         try {
@@ -458,6 +558,12 @@ class MainActivity : FlutterActivity() {
             pendingAudioPermResult = null
             pending?.success(DspEngineState.fftPermissionGranted)
             DspEngineState.notifyChanged()
+        } else if (requestCode == REQ_BLUETOOTH_CONNECT) {
+            refreshRecordAudioPermissionFlag()
+            val pending = pendingBtPermResult
+            pendingBtPermResult = null
+            pending?.success(DspEngineState.bluetoothConnectPermissionGranted)
+            DspEngineState.notifyChanged()
         }
     }
 
@@ -547,6 +653,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        LatencyBenchmarkEngine.cancelAcousticTest()
+        pendingBtPermResult = null
         pendingUpiResult = null
         DspEngineState.removeListener(stateListener)
         DspEngineState.removeFftListener(fftListener)

@@ -66,6 +66,8 @@ class SoundForgeTileService : TileService() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
+                running && DspEngineState.dspDetachedForGaming -> "Gaming • Direct"
+                running && DspEngineState.gamingModeActive -> "Gaming • Low-Lat"
                 running && !bypassed -> DspEngineState.activePresetName
                 running && bypassed -> "Bypassed"
                 else -> "Tap to Start"

@@ -144,6 +144,37 @@ object DspEngineState {
     @Volatile var testSignalFreqHz: Float = 1000.0f
     @Volatile var testSignalSessionId: Int = 0
 
+    // Gaming Mode (Ultra-Low Audio Latency Optimization)
+    @Volatile var gamingModeActive: Boolean = false
+    // "low_latency_dsp" | "direct_passthrough"
+    @Volatile var gamingModeProfile: String = "low_latency_dsp"
+    // Target DynamicsProcessing preferredFrameDuration in ms (5f, 10f, or 20f)
+    @Volatile var gamingPreferredFrameMs: Float = 10.0f
+    @Volatile var gamingKeepEqEnabled: Boolean = true
+    @Volatile var gamingKeepLimiterEnabled: Boolean = true
+    @Volatile var gamingBypassPostEq: Boolean = true
+    @Volatile var gamingBypassMbc: Boolean = true
+    @Volatile var gamingBypassVirtualizer: Boolean = true
+    @Volatile var gamingPauseVisualizer: Boolean = true
+
+    // Saved pre-gaming studio flags so disabling Gaming Mode restores exact prior state
+    @Volatile private var hasPreGamingBackup: Boolean = false
+    @Volatile private var preGamingMbcEnabled: Boolean = false
+    @Volatile private var preGamingPostEqEnabled: Boolean = false
+    @Volatile private var preGamingVirtualizerEnabled: Boolean = false
+    @Volatile private var preGamingFftEnabled: Boolean = false
+    @Volatile private var preGamingPreEqEnabled: Boolean = true
+    @Volatile private var preGamingLimiterEnabled: Boolean = true
+    @Volatile private var preGamingBypassed: Boolean = false
+
+    // Actual live readback from native DynamicsProcessing.config (never guessed!)
+    @Volatile var activeDpVariant: String = "freq_resolution" // "freq_resolution" | "time_resolution" | "detached" | "legacy"
+    @Volatile var activeDpFrameDurationMs: Float = 20.0f
+    @Volatile var activeDpStagesSummary: String = "PreEQ+MBC+PostEQ+Lim"
+    @Volatile var dspDetachedForGaming: Boolean = false
+    @Volatile var gamingConfigSeq: Int = 0
+    @Volatile var bluetoothConnectPermissionGranted: Boolean = false
+
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val fftListeners = CopyOnWriteArrayList<(List<Double>) -> Unit>()
 
@@ -196,6 +227,20 @@ object DspEngineState {
         activePresetName = "Manual"
         lastError = null
         activeSessions = emptyList()
+        gamingModeActive = false
+        gamingModeProfile = "low_latency_dsp"
+        gamingPreferredFrameMs = 10.0f
+        gamingKeepEqEnabled = true
+        gamingKeepLimiterEnabled = true
+        gamingBypassPostEq = true
+        gamingBypassMbc = true
+        gamingBypassVirtualizer = true
+        gamingPauseVisualizer = true
+        hasPreGamingBackup = false
+        dspDetachedForGaming = false
+        activeDpVariant = "freq_resolution"
+        activeDpFrameDurationMs = 20.0f
+        activeDpStagesSummary = "PreEQ+MBC+PostEQ+Lim"
     }
 
     private fun safeFloat(raw: Any?, min: Float, max: Float, fallback: Float): Float {
@@ -270,6 +315,23 @@ object DspEngineState {
                 put("virtualizerEnabled", virtualizerEnabled)
                 put("virtualizerStrength", virtualizerStrength)
                 put("activePresetName", activePresetName)
+                put("gamingModeActive", gamingModeActive)
+                put("gamingModeProfile", gamingModeProfile)
+                put("gamingPreferredFrameMs", gamingPreferredFrameMs.toDouble())
+                put("gamingKeepEqEnabled", gamingKeepEqEnabled)
+                put("gamingKeepLimiterEnabled", gamingKeepLimiterEnabled)
+                put("gamingBypassPostEq", gamingBypassPostEq)
+                put("gamingBypassMbc", gamingBypassMbc)
+                put("gamingBypassVirtualizer", gamingBypassVirtualizer)
+                put("gamingPauseVisualizer", gamingPauseVisualizer)
+                put("hasPreGamingBackup", hasPreGamingBackup)
+                put("preGamingMbcEnabled", preGamingMbcEnabled)
+                put("preGamingPostEqEnabled", preGamingPostEqEnabled)
+                put("preGamingVirtualizerEnabled", preGamingVirtualizerEnabled)
+                put("preGamingFftEnabled", preGamingFftEnabled)
+                put("preGamingPreEqEnabled", preGamingPreEqEnabled)
+                put("preGamingLimiterEnabled", preGamingLimiterEnabled)
+                put("preGamingBypassed", preGamingBypassed)
             }
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -306,6 +368,25 @@ object DspEngineState {
             virtualizerStrength = obj.optInt("virtualizerStrength", 0).coerceIn(0, 1000)
             val savedName = obj.optString("activePresetName", "Manual")
             if (savedName.isNotEmpty()) activePresetName = savedName
+            gamingModeActive = obj.optBoolean("gamingModeActive", false)
+            val prof = obj.optString("gamingModeProfile", "low_latency_dsp")
+            gamingModeProfile = if (prof == "direct_passthrough") "direct_passthrough" else "low_latency_dsp"
+            gamingPreferredFrameMs = safeJsonFloat(obj, "gamingPreferredFrameMs", 5f, 20f, 10f)
+            gamingKeepEqEnabled = obj.optBoolean("gamingKeepEqEnabled", true)
+            gamingKeepLimiterEnabled = obj.optBoolean("gamingKeepLimiterEnabled", true)
+            gamingBypassPostEq = obj.optBoolean("gamingBypassPostEq", true)
+            gamingBypassMbc = obj.optBoolean("gamingBypassMbc", true)
+            gamingBypassVirtualizer = obj.optBoolean("gamingBypassVirtualizer", true)
+            gamingPauseVisualizer = obj.optBoolean("gamingPauseVisualizer", true)
+            hasPreGamingBackup = obj.optBoolean("hasPreGamingBackup", false)
+            preGamingMbcEnabled = obj.optBoolean("preGamingMbcEnabled", false)
+            preGamingPostEqEnabled = obj.optBoolean("preGamingPostEqEnabled", false)
+            preGamingVirtualizerEnabled = obj.optBoolean("preGamingVirtualizerEnabled", false)
+            preGamingFftEnabled = obj.optBoolean("preGamingFftEnabled", false)
+            preGamingPreEqEnabled = obj.optBoolean("preGamingPreEqEnabled", true)
+            preGamingLimiterEnabled = obj.optBoolean("preGamingLimiterEnabled", true)
+            preGamingBypassed = obj.optBoolean("preGamingBypassed", false)
+            dspDetachedForGaming = gamingModeActive && gamingModeProfile == "direct_passthrough"
             hasInitializedInProcess = true
         } catch (_: Throwable) {
         }
@@ -465,12 +546,114 @@ object DspEngineState {
         if ("virtualizerStrength" in map) {
             virtualizerStrength = (map["virtualizerStrength"] as? Number)?.toInt()?.coerceIn(0, 1000) ?: virtualizerStrength
         }
+
+        // Optional Gaming Mode configuration fields (never overwrite when absent from standard EQ updates)
+        if ("gamingModeActive" in map || "gamingModeProfile" in map || "gamingPreferredFrameMs" in map) {
+            applyGamingConfigMap(map)
+        } else if (gamingModeActive) {
+            // Keep preGaming backup untouched, only prevent accidental re-enable of bypassed stages
+            applyGamingStageOverrides()
+        }
+    }
+
+    @Synchronized
+    fun applyGamingConfigMap(map: Map<String, Any?>) {
+        val prevActive = gamingModeActive
+        val prevProfile = gamingModeProfile
+        val prevFrame = gamingPreferredFrameMs
+        val prevEq = gamingKeepEqEnabled
+        val prevLim = gamingKeepLimiterEnabled
+        val prevBypassPost = gamingBypassPostEq
+        val prevBypassMbc = gamingBypassMbc
+        val prevBypassVirt = gamingBypassVirtualizer
+        val prevPauseVis = gamingPauseVisualizer
+
+        (map["gamingModeProfile"] as? String)?.let {
+            gamingModeProfile = if (it == "direct_passthrough") "direct_passthrough" else "low_latency_dsp"
+        }
+        if ("gamingPreferredFrameMs" in map) {
+            gamingPreferredFrameMs = safeFloat(map["gamingPreferredFrameMs"], 5f, 20f, gamingPreferredFrameMs)
+        }
+        (map["gamingKeepEqEnabled"] as? Boolean)?.let { gamingKeepEqEnabled = it }
+        (map["gamingKeepLimiterEnabled"] as? Boolean)?.let { gamingKeepLimiterEnabled = it }
+        (map["gamingBypassPostEq"] as? Boolean)?.let { gamingBypassPostEq = it }
+        (map["gamingBypassMbc"] as? Boolean)?.let { gamingBypassMbc = it }
+        (map["gamingBypassVirtualizer"] as? Boolean)?.let { gamingBypassVirtualizer = it }
+        (map["gamingPauseVisualizer"] as? Boolean)?.let { gamingPauseVisualizer = it }
+
+        val targetActive = (map["gamingModeActive"] as? Boolean) ?: gamingModeActive
+        if (targetActive && !prevActive) {
+            // Backup current studio stage flags once before entering Gaming Mode
+            if (!hasPreGamingBackup) {
+                preGamingMbcEnabled = mbcEnabled
+                preGamingPostEqEnabled = postEqEnabled
+                preGamingVirtualizerEnabled = virtualizerEnabled
+                preGamingFftEnabled = fftEnabled
+                preGamingPreEqEnabled = preEqEnabled
+                preGamingLimiterEnabled = limiterEnabled
+                preGamingBypassed = bypassed
+                hasPreGamingBackup = true
+            }
+            gamingModeActive = true
+            applyGamingStageOverrides()
+        } else if (!targetActive && prevActive) {
+            gamingModeActive = false
+            dspDetachedForGaming = false
+            if (hasPreGamingBackup) {
+                mbcEnabled = preGamingMbcEnabled
+                postEqEnabled = preGamingPostEqEnabled
+                virtualizerEnabled = preGamingVirtualizerEnabled
+                fftEnabled = preGamingFftEnabled
+                preEqEnabled = preGamingPreEqEnabled
+                limiterEnabled = preGamingLimiterEnabled
+                bypassed = preGamingBypassed
+                hasPreGamingBackup = false
+            }
+        } else if (targetActive) {
+            // Already active — re-apply stage overrides if toggles changed
+            gamingModeActive = true
+            applyGamingStageOverrides()
+        }
+
+        val topologyChanged = prevActive != gamingModeActive ||
+            prevProfile != gamingModeProfile ||
+            prevFrame != gamingPreferredFrameMs ||
+            prevEq != gamingKeepEqEnabled ||
+            prevLim != gamingKeepLimiterEnabled ||
+            prevBypassPost != gamingBypassPostEq ||
+            prevBypassMbc != gamingBypassMbc ||
+            prevBypassVirt != gamingBypassVirtualizer ||
+            prevPauseVis != gamingPauseVisualizer
+
+        if (topologyChanged) {
+            gamingConfigSeq++
+        }
+        dspDetachedForGaming = gamingModeActive && gamingModeProfile == "direct_passthrough"
+    }
+
+    private fun applyGamingStageOverrides() {
+        if (gamingModeProfile == "direct_passthrough") {
+            dspDetachedForGaming = true
+            return
+        }
+        dspDetachedForGaming = false
+        bypassed = false
+        preEqEnabled = gamingKeepEqEnabled && preGamingPreEqEnabled
+        limiterEnabled = gamingKeepLimiterEnabled && preGamingLimiterEnabled
+        if (gamingBypassMbc) mbcEnabled = false
+        if (gamingBypassPostEq) postEqEnabled = false
+        if (gamingBypassVirtualizer) virtualizerEnabled = false
+        if (gamingPauseVisualizer) fftEnabled = false
     }
 
     fun toTelemetryMap(): Map<String, Any?> {
         return mapOf(
             "serviceRunning" to serviceRunning,
             "bypassed" to bypassed,
+            "preEqEnabled" to preEqEnabled,
+            "mbcEnabled" to mbcEnabled,
+            "limiterEnabled" to limiterEnabled,
+            "virtualizerEnabled" to virtualizerEnabled,
             "globalMixMode" to globalMixMode,
             "activePlaybackCount" to activePlaybackCount,
             "lastError" to lastError,
@@ -501,6 +684,20 @@ object DspEngineState {
             "testSignalMode" to testSignalMode,
             "testSignalFreqHz" to testSignalFreqHz,
             "testSignalSessionId" to testSignalSessionId,
+            "gamingModeActive" to gamingModeActive,
+            "gamingModeProfile" to gamingModeProfile,
+            "gamingPreferredFrameMs" to gamingPreferredFrameMs.toDouble(),
+            "gamingKeepEqEnabled" to gamingKeepEqEnabled,
+            "gamingKeepLimiterEnabled" to gamingKeepLimiterEnabled,
+            "gamingBypassPostEq" to gamingBypassPostEq,
+            "gamingBypassMbc" to gamingBypassMbc,
+            "gamingBypassVirtualizer" to gamingBypassVirtualizer,
+            "gamingPauseVisualizer" to gamingPauseVisualizer,
+            "activeDpVariant" to activeDpVariant,
+            "activeDpFrameDurationMs" to activeDpFrameDurationMs.toDouble(),
+            "activeDpStagesSummary" to activeDpStagesSummary,
+            "dspDetachedForGaming" to dspDetachedForGaming,
+            "bluetoothConnectPermissionGranted" to bluetoothConnectPermissionGranted,
             "anyControlLost" to activeSessions.any { it.controlLost },
             "activeSessions" to activeSessions.map {
                 mapOf(

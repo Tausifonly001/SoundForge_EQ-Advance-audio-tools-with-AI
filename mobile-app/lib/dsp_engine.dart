@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'ai_sound_tuner.dart';
 import 'autoeq_catalog.dart';
+import 'gaming_mode.dart';
 import 'studio_theme.dart';
 
 const List<String> kFilterTypes = [
@@ -343,6 +344,18 @@ class DspController extends ChangeNotifier {
   String testSignalMode = 'off';
   double testSignalFreqHz = 1000.0;
   int testSignalSessionId = 0;
+
+  // Advanced Gaming Mode (Ultra-Low Latency Optimization)
+  GamingModeConfig gamingConfig = const GamingModeConfig();
+  BluetoothCapabilityReport gamingReport = const BluetoothCapabilityReport();
+  LatencyMeasurement? pipelineBaseline;
+  LatencyMeasurement? pipelineOptimized;
+  LatencyMeasurement? acousticBaseline;
+  LatencyMeasurement? acousticOptimized;
+  bool pipelineBenchBusy = false;
+  bool acousticBenchBusy = false;
+  String? lastBenchError;
+  Map<String, dynamic>? _preGamingDartBackup;
 
   // Master, Volume Booster & Balance
   double preampDb = 0.0;
@@ -708,6 +721,71 @@ class DspController extends ChangeNotifier {
       }).toList();
     }
 
+    if (map.containsKey('gamingModeActive') || map.containsKey('gamingModeProfile')) {
+      gamingConfig = GamingModeConfig.fromMap(map);
+      if (map['preEqEnabled'] is bool) preEqEnabled = map['preEqEnabled'] as bool;
+      if (map['mbcEnabled'] is bool) mbcEnabled = map['mbcEnabled'] as bool;
+      if (map['limiterEnabled'] is bool) limiterEnabled = map['limiterEnabled'] as bool;
+      if (map['virtualizerEnabled'] is bool) virtualizerEnabled = map['virtualizerEnabled'] as bool;
+      if (map['postEqEnabled'] is bool) postEqEnabled = map['postEqEnabled'] as bool;
+      if (map['fftEnabled'] is bool) fftEnabled = map['fftEnabled'] as bool;
+      gamingReport = BluetoothCapabilityReport(
+        apiLevel: apiLevel > 0 ? apiLevel : gamingReport.apiLevel,
+        manufacturer: gamingReport.manufacturer,
+        model: gamingReport.model,
+        deviceRouteLabel: routeLabel,
+        deviceProductName: routeProductKey,
+        transportType: gamingReport.transportType,
+        deviceTypeLabel: gamingReport.deviceTypeLabel,
+        gameRoutedDeviceLabel: gamingReport.gameRoutedDeviceLabel,
+        isBluetoothRoute: routeCategory == 'bluetooth' || gamingReport.isBluetoothRoute,
+        isLeAudioRoute: gamingReport.isLeAudioRoute,
+        isScoRoute: gamingReport.isScoRoute,
+        sampleRates: gamingReport.sampleRates,
+        channelCounts: gamingReport.channelCounts,
+        encodings: gamingReport.encodings,
+        hasLowLatencyFeature: gamingReport.hasLowLatencyFeature,
+        hasProAudioFeature: gamingReport.hasProAudioFeature,
+        hasBleFeature: gamingReport.hasBleFeature,
+        nativeSampleRateHz: gamingReport.nativeSampleRateHz,
+        nativeFramesPerBuffer: gamingReport.nativeFramesPerBuffer,
+        nativeBurstMs: gamingReport.nativeBurstMs,
+        supportsUnprocessedMic: gamingReport.supportsUnprocessedMic,
+        bluetoothEnabled: gamingReport.bluetoothEnabled,
+        bluetoothConnectPermissionGranted:
+            map['bluetoothConnectPermissionGranted'] == true || gamingReport.bluetoothConnectPermissionGranted,
+        phoneLeAudioSupport: gamingReport.phoneLeAudioSupport,
+        phoneLeBroadcastSupport: gamingReport.phoneLeBroadcastSupport,
+        hasA2dpUuid: gamingReport.hasA2dpUuid,
+        hasHfpUuid: gamingReport.hasHfpUuid,
+        hasTmapUuid: gamingReport.hasTmapUuid,
+        hasGmapUuid: gamingReport.hasGmapUuid,
+        hasLeAudioProfile: gamingReport.hasLeAudioProfile,
+        advertisedProfiles: gamingReport.advertisedProfiles,
+        btProfileNote: gamingReport.btProfileNote,
+        codecVisibilityNote: gamingReport.codecVisibilityNote,
+        audioMode: gamingReport.audioMode,
+        scoActive: gamingReport.scoActive,
+        spatializerSupported: gamingReport.spatializerSupported,
+        spatializerAvailable: gamingReport.spatializerAvailable,
+        spatializerEnabled: gamingReport.spatializerEnabled,
+        headTrackerAvailable: gamingReport.headTrackerAvailable,
+        lowLatencyCapabilityTier: gamingReport.lowLatencyCapabilityTier,
+        competingEffects: competingEffects,
+        oemGuidance: gamingReport.oemGuidance,
+        bottlenecks: gamingReport.bottlenecks,
+        activeDpVariant: map['activeDpVariant']?.toString() ?? gamingReport.activeDpVariant,
+        activeDpFrameDurationMs: safeFiniteDouble(
+          map['activeDpFrameDurationMs'],
+          0.0,
+          100.0,
+          gamingReport.activeDpFrameDurationMs,
+        ),
+        activeDpStagesSummary: map['activeDpStagesSummary']?.toString() ?? gamingReport.activeDpStagesSummary,
+        dspDetachedForGaming: map['dspDetachedForGaming'] == true,
+      );
+    }
+
     if (routeChanged && autoSwitchByRoute && !manualOverrideActive) {
       unawaited(applyRouteProfileIfEnabled());
     } else if (appChanged && autoSwitchByApp && !manualOverrideActive) {
@@ -753,6 +831,203 @@ class DspController extends ChangeNotifier {
   Future<void> openSystemEqSettings() async {
     try {
       await _channel.invokeMethod('openSystemEqSettings');
+    } catch (_) {}
+  }
+
+  // ─── Advanced Gaming Mode & Latency Lab ────────────────────────────────────
+
+  Future<void> refreshGamingDiagnostics() async {
+    try {
+      final res = await _channel.invokeMethod('getGamingDiagnostics');
+      if (res is Map) {
+        gamingReport = BluetoothCapabilityReport.fromMap(res);
+        gamingConfig = gamingConfig.copyWith(
+          active: res['gamingModeActive'] == true,
+          profile: GamingModeProfileMeta.fromKey(res['gamingModeProfile']?.toString()),
+          preferredFrameMs: safeFiniteDouble(res['gamingPreferredFrameMs'], 5.0, 20.0, gamingConfig.preferredFrameMs),
+        );
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> requestBluetoothConnectPermission() async {
+    try {
+      final granted = await _channel.invokeMethod<bool>('requestBluetoothConnectPermission');
+      await refreshGamingDiagnostics();
+      return granted == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> setGamingMode({
+    bool? active,
+    GamingModeProfile? profile,
+    double? preferredFrameMs,
+    bool? keepEqEnabled,
+    bool? keepLimiterEnabled,
+    bool? bypassPostEq,
+    bool? bypassMbc,
+    bool? bypassVirtualizer,
+    bool? pauseVisualizer,
+  }) async {
+    final prevActive = gamingConfig.active;
+    final nextCfg = gamingConfig.copyWith(
+      active: active,
+      profile: profile,
+      preferredFrameMs: preferredFrameMs,
+      keepEqEnabled: keepEqEnabled,
+      keepLimiterEnabled: keepLimiterEnabled,
+      bypassPostEq: bypassPostEq,
+      bypassMbc: bypassMbc,
+      bypassVirtualizer: bypassVirtualizer,
+      pauseVisualizer: pauseVisualizer,
+    );
+
+    if (nextCfg.active && !prevActive) {
+      _preGamingDartBackup = {
+        'preEqEnabled': preEqEnabled,
+        'mbcEnabled': mbcEnabled,
+        'postEqEnabled': postEqEnabled,
+        'virtualizerEnabled': virtualizerEnabled,
+        'fftEnabled': fftEnabled,
+        'limiterEnabled': limiterEnabled,
+        'bypassed': bypassed,
+      };
+    }
+
+    gamingConfig = nextCfg;
+
+    if (nextCfg.active && nextCfg.profile == GamingModeProfile.lowLatencyDsp) {
+      final base = _preGamingDartBackup;
+      bypassed = false;
+      preEqEnabled = nextCfg.keepEqEnabled && ((base?['preEqEnabled'] as bool?) ?? preEqEnabled);
+      limiterEnabled = nextCfg.keepLimiterEnabled && ((base?['limiterEnabled'] as bool?) ?? limiterEnabled);
+      if (nextCfg.bypassMbc) mbcEnabled = false;
+      if (nextCfg.bypassPostEq) postEqEnabled = false;
+      if (nextCfg.bypassVirtualizer) virtualizerEnabled = false;
+      if (nextCfg.pauseVisualizer) {
+        fftEnabled = false;
+        fftNotifier.value = const [];
+      }
+    } else if (!nextCfg.active && prevActive && _preGamingDartBackup != null) {
+      final base = _preGamingDartBackup!;
+      preEqEnabled = (base['preEqEnabled'] as bool?) ?? preEqEnabled;
+      mbcEnabled = (base['mbcEnabled'] as bool?) ?? mbcEnabled;
+      postEqEnabled = (base['postEqEnabled'] as bool?) ?? postEqEnabled;
+      virtualizerEnabled = (base['virtualizerEnabled'] as bool?) ?? virtualizerEnabled;
+      fftEnabled = (base['fftEnabled'] as bool?) ?? fftEnabled;
+      limiterEnabled = (base['limiterEnabled'] as bool?) ?? limiterEnabled;
+      bypassed = (base['bypassed'] as bool?) ?? bypassed;
+      _preGamingDartBackup = null;
+    }
+
+    notifyListeners();
+    try {
+      final res = await _channel.invokeMethod('setGamingMode', nextCfg.toMap());
+      if (res is Map) _applyTelemetry(res);
+    } catch (_) {}
+    unawaited(_saveActiveState());
+    unawaited(refreshGamingDiagnostics());
+  }
+
+  Future<LatencyMeasurement?> runPipelineLatencyTest({required bool saveAsBaseline}) async {
+    if (pipelineBenchBusy) return null;
+    pipelineBenchBusy = true;
+    lastBenchError = null;
+    notifyListeners();
+    try {
+      final res = await _channel.invokeMethod('runPipelineLatencyTest');
+      if (res is Map) {
+        final m = LatencyMeasurement.fromMap(res);
+        if (m.valid) {
+          if (saveAsBaseline) {
+            pipelineBaseline = m;
+          } else {
+            pipelineOptimized = m;
+          }
+          unawaited(_saveActiveState());
+        } else {
+          lastBenchError = m.error ?? 'Pipeline timestamp probe failed.';
+        }
+        return m;
+      }
+      return null;
+    } catch (e) {
+      lastBenchError = e.toString();
+      return null;
+    } finally {
+      pipelineBenchBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<LatencyMeasurement?> runAcousticLatencyTest({required bool saveAsBaseline}) async {
+    if (acousticBenchBusy) return null;
+    acousticBenchBusy = true;
+    lastBenchError = null;
+    notifyListeners();
+    try {
+      final res = await _channel.invokeMethod('startAcousticLatencyTest');
+      if (res is Map) {
+        final m = LatencyMeasurement.fromMap(res);
+        if (m.valid) {
+          if (saveAsBaseline) {
+            acousticBaseline = m;
+          } else {
+            acousticOptimized = m;
+          }
+          unawaited(_saveActiveState());
+        } else if (!m.cancelled) {
+          lastBenchError = m.error ?? 'Acoustic echo detection failed.';
+        }
+        return m;
+      }
+      return null;
+    } catch (e) {
+      lastBenchError = e.toString();
+      return null;
+    } finally {
+      acousticBenchBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> cancelAcousticLatencyTest() async {
+    try {
+      await _channel.invokeMethod('cancelAcousticLatencyTest');
+    } catch (_) {}
+  }
+
+  void clearLatencyBenchmarks({required bool acoustic}) {
+    if (acoustic) {
+      acousticBaseline = null;
+      acousticOptimized = null;
+    } else {
+      pipelineBaseline = null;
+      pipelineOptimized = null;
+    }
+    lastBenchError = null;
+    notifyListeners();
+    unawaited(_saveActiveState());
+  }
+
+  Future<void> openBluetoothSettings() async {
+    try {
+      await _channel.invokeMethod('openBluetoothSettings');
+    } catch (_) {}
+  }
+
+  Future<void> openSoundSettings() async {
+    try {
+      await _channel.invokeMethod('openSoundSettings');
+    } catch (_) {}
+  }
+
+  Future<void> openDeveloperOptions() async {
+    try {
+      await _channel.invokeMethod('openDeveloperOptions');
     } catch (_) {}
   }
 
@@ -1879,6 +2154,12 @@ class DspController extends ChangeNotifier {
         'appBindings': appBindings,
         'knownProductNames': knownProductNames,
         'knownAppPackages': knownAppPackages,
+        'gamingMode': gamingConfig.toMap(),
+        if (_preGamingDartBackup != null) 'preGamingDartBackup': _preGamingDartBackup,
+        if (pipelineBaseline != null) 'pipelineBaseline': pipelineBaseline!.toJson(),
+        if (pipelineOptimized != null) 'pipelineOptimized': pipelineOptimized!.toJson(),
+        if (acousticBaseline != null) 'acousticBaseline': acousticBaseline!.toJson(),
+        if (acousticOptimized != null) 'acousticOptimized': acousticOptimized!.toJson(),
         ...exportCoreDspSnapshot(),
       };
 
@@ -1976,6 +2257,24 @@ class DspController extends ChangeNotifier {
       }
       if (cfg['knownAppPackages'] is List) {
         knownAppPackages = (cfg['knownAppPackages'] as List).whereType<String>().toList();
+      }
+      if (cfg['gamingMode'] is Map) {
+        gamingConfig = GamingModeConfig.fromMap(cfg['gamingMode'] as Map);
+      }
+      if (cfg['preGamingDartBackup'] is Map) {
+        _preGamingDartBackup = Map<String, dynamic>.from(cfg['preGamingDartBackup'] as Map);
+      }
+      if (cfg['pipelineBaseline'] is Map) {
+        pipelineBaseline = LatencyMeasurement.fromMap(cfg['pipelineBaseline'] as Map);
+      }
+      if (cfg['pipelineOptimized'] is Map) {
+        pipelineOptimized = LatencyMeasurement.fromMap(cfg['pipelineOptimized'] as Map);
+      }
+      if (cfg['acousticBaseline'] is Map) {
+        acousticBaseline = LatencyMeasurement.fromMap(cfg['acousticBaseline'] as Map);
+      }
+      if (cfg['acousticOptimized'] is Map) {
+        acousticOptimized = LatencyMeasurement.fromMap(cfg['acousticOptimized'] as Map);
       }
     }
     if (cfg['channelSplitMode'] is bool) channelSplitMode = cfg['channelSplitMode'] as bool;

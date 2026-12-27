@@ -9,6 +9,8 @@ import 'ai_chat_screen.dart';
 import 'autoeq_catalog.dart';
 import 'dsp_engine.dart';
 import 'eq_curve_widget.dart';
+import 'gaming_mode.dart';
+import 'gaming_mode_screen.dart';
 import 'precision_sliders.dart';
 import 'studio_theme.dart';
 import 'support_developer_screen.dart';
@@ -292,14 +294,18 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
     final hasError = (active && initFailed) || (!active && _dsp.lastError != null);
 
     final String statusLine = !active
-        ? (_dsp.lastError != null ? 'Init failed • Tap menu' : 'Standby')
+        ? (_dsp.lastError != null ? 'Init failed • Tap menu' : (_dsp.gamingConfig.active ? 'Standby • Gaming Ready' : 'Standby'))
         : initFailed
             ? 'ENGINE ERROR • ${_dsp.lastError ?? "Unavailable"}'
             : lost
                 ? 'Control lost • Check OEM EQ'
-                : (bypassed
-                    ? 'Bypassed • Dry signal'
-                    : '${_dsp.consoleMode.label}${_dsp.volumeBoostDb > 0.2 ? " • +${_dsp.volumeBoostDb.toStringAsFixed(0)}dB" : ""}');
+                : _dsp.gamingConfig.active
+                    ? (_dsp.gamingConfig.profile == GamingModeProfile.directPassthrough
+                        ? 'Gaming • Direct 0 ms DSP'
+                        : 'Gaming • Time-Res ${_dsp.gamingReport.activeDpFrameDurationMs > 0 ? "${_dsp.gamingReport.activeDpFrameDurationMs.round()}ms" : ""}')
+                    : (bypassed
+                        ? 'Bypassed • Dry signal'
+                        : '${_dsp.consoleMode.label}${_dsp.volumeBoostDb > 0.2 ? " • +${_dsp.volumeBoostDb.toStringAsFixed(0)}dB" : ""}');
 
     final Color statusColor = !active
         ? (_dsp.lastError != null ? p.coralPeak : p.textMuted)
@@ -512,46 +518,6 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                 ),
               ),
               const SizedBox(width: 6),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: _openAiSoundTunerSheet,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    height: 32,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: _dsp.aiConfig.hasApiKey
-                          ? p.cyanAccent.withValues(alpha: 0.16)
-                          : p.amberWarn.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: (_dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn).withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 14,
-                          color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          'AI Chat',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
               Tooltip(
                 message: 'Studio Quick Settings',
                 child: Material(
@@ -568,6 +534,101 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
                         border: Border.all(color: p.borderLine),
                       ),
                       child: Icon(Icons.more_horiz_rounded, size: 18, color: p.textMuted),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: _openGamingModeScreen,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      height: 30,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: _dsp.gamingConfig.active
+                            ? p.emeraldOk.withValues(alpha: 0.16)
+                            : p.subtleSurface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (_dsp.gamingConfig.active ? p.emeraldOk : p.borderLine)
+                              .withValues(alpha: _dsp.gamingConfig.active ? 0.55 : 1.0),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _dsp.gamingConfig.active ? Icons.bolt_rounded : Icons.sports_esports_rounded,
+                            size: 14,
+                            color: _dsp.gamingConfig.active ? p.emeraldOk : p.skyAccent,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              'Game',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _dsp.gamingConfig.active ? p.emeraldOk : p.textPrimary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: _openAiSoundTunerSheet,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      height: 30,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: _dsp.aiConfig.hasApiKey
+                            ? p.cyanAccent.withValues(alpha: 0.16)
+                            : p.amberWarn.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (_dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 14,
+                            color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              'AI Chat',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _dsp.aiConfig.hasApiKey ? p.cyanAccent : p.amberWarn,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2789,6 +2850,43 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
           child: Text('APPEARANCE & AUTOMATION', style: p.sectionLabelStyle),
         ),
         _studioCard(
+          borderColor: _dsp.gamingConfig.active ? p.emeraldOk.withValues(alpha: 0.5) : p.skyAccent.withValues(alpha: 0.35),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _openGamingModeScreen,
+            child: Row(
+              children: [
+                _iconBadge(
+                  _dsp.gamingConfig.active ? Icons.bolt_rounded : Icons.sports_esports_rounded,
+                  _dsp.gamingConfig.active ? p.emeraldOk : p.skyAccent,
+                  p,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _dsp.gamingConfig.active ? 'Gaming Mode Active' : 'Advanced Gaming Mode',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.textPrimary),
+                      ),
+                      Text(
+                        _dsp.gamingConfig.active
+                            ? '${_dsp.gamingConfig.profile.label} • Tap to view latency lab'
+                            : 'Ultra-low latency DSP, Bluetooth scan & latency test',
+                        style: TextStyle(fontSize: 11, color: p.textMuted),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: p.textMuted),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _studioCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -4027,6 +4125,14 @@ class _SoundForgeHomePageState extends State<SoundForgeHomePage> with SingleTick
             child: const Text('Close', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openGamingModeScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GamingModeScreen(dsp: _dsp),
       ),
     );
   }
