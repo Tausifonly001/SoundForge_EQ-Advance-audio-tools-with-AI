@@ -93,7 +93,7 @@ SoundForge EQ आपके सामान्य ईयरफ़ोन, IEM, TWS
 
 ---
 
-## 4. Uptodown Developers Console (`en.uptodown.com/developers`)
+## 4. Uptodown Developers Console (`en.uptodown.com/developers-console` / `www.uptodown.dev/apps`)
 
 - **App Name:** `SoundForge EQ`
 - **Category:** Multimedia → Audio (or Music & Audio)

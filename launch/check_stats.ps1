@@ -1,4 +1,4 @@
-# SoundForge EQ — Zero-Budget Free Analytics Checker
+﻿# SoundForge EQ — Zero-Budget Free Analytics Checker
 # Fetches live public GitHub Releases download counts, repo stats, and latest build metadata.
 # Run anytime: pwsh -File ".\launch\check_stats.ps1"
 
@@ -42,7 +42,7 @@ try {
 Write-Host "`n[Other Free Store Consoles — Check Manually Weekly]" -ForegroundColor Yellow
 Write-Host "  Samsung Galaxy Store : https://seller.samsungapps.com"
 Write-Host "  Indus Appstore       : https://developer.phonepeappstore.com"
-Write-Host "  Uptodown Developers  : https://en.uptodown.com/developers"
+Write-Host "  Uptodown Developers  : https://www.uptodown.dev/apps"
 Write-Host "  APKPure Developers   : https://developer.apkpure.com"
 Write-Host "  itch.io Analytics    : https://itch.io/dashboard"
 Write-Host "  Cloudflare Analytics : https://dash.cloudflare.com"

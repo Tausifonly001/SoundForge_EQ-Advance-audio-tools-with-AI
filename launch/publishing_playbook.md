@@ -75,7 +75,7 @@ No app source code has been modified yet. Before cutting `v1.0.1` (and before **
 5. Set visibility to **Public** → verify download works on phone!
 
 ### C. Uptodown Developers Console (No Govt ID — ₹0 Forever)
-1. Register free organization at [en.uptodown.com/developers](https://en.uptodown.com/developers).
+1. Register/log in at [en.uptodown.com/developers-console](https://en.uptodown.com/developers-console) (`www.uptodown.dev/apps`).
 2. Add app → Package: `com.soundforge.eq.soundforge_mobile`, upload `icon-512.png`, `feature-graphic-1024x500.png`, real screenshots, Privacy Policy URL, and copy from §4.
 3. Upload `launch/release/SoundForge-EQ.apk` → submit for editorial review.
 4. Track review status in dashboard (typically a few days).
