@@ -39,20 +39,23 @@
 
 ---
 
-## 2. Reddit Posts (Rule-Respecting & Community-Tailored)
+## 2. Verified Reddit Rules Audit (Dec 28, 2026)
 
-> **Important:** Always read each subreddit's pinned self-promotion rules first, use the right flair, respond genuinely to every comment, and never drop bare links or ask for upvotes. Do **not** post in `r/fossdroid` while the license is proprietary.
+> **Live audit warning:** Several older Reddit launch playbooks are outdated. Do **NOT** post promotional app launches blindly or delete/repost filtered posts!
+> - **`r/androidapps`:** Rule 4 bans **all** developer self-promo / `[DEV]` app content; Rule 8 requires combined karma ≥ 2. **Skip.**
+> - **`r/headphones`:** Rule 4 explicitly bans **apps** and self-promotion. **Skip.**
+> - **`r/IndianGaming`:** Rule 7 (`4.5`) bans self-promotion; Rule 5 requires English. **Skip.**
+> - **`r/inearfidelity`:** Mod discretion only (Rule 5). **Skip unless pre-approved.**
+> - **`r/iems`:** Mod discretion + **Rule 7 bans AI-written posts**. Only consider manually with plain human writing + mod OK.
+> - **`r/fossdroid`:** Strictly FOSS only (SoundForge EQ is proprietary source-visible). **Skip.**
+> - **`r/IndiaTech` (`Programming & Development` flair):** **Best rule-compliant Reddit target.** Avoid putting too many external links on a `1`-karma account (build organic comment karma first, or politely ask mods via Modmail to approve filtered posts).
 
-### `r/AndroidApps` (`[DEV]` flair required)
-- **Title:** `[DEV] SoundForge EQ – Free, no-root system-wide DynamicsProcessing equalizer with 30 offline AutoEQ profiles, Gaming Mode & optional BYOK AI (no ads, no trackers)`
-- **Body:** Focus on *why* you built it, real tech stack (Flutter + Kotlin `DynamicsProcessing`, AES-256-GCM key vault, zero trackers/ads, voluntary tip menu only), exact limitations (`minSdk 26`, full `DynamicsProcessing` on API 28+, proprietary source-visible license), direct download link + SHA-256 + request for device-specific feedback (Samsung One UI, Xiaomi HyperOS, Pixel, etc.).
-
-### `r/headphones` / `r/iems` / `r/inearfidelity` (Check weekly thread rules first!)
-- **Angle:** Don't pitch the AI first — audiophiles care about **PostEQ dual-stage headphone correction**, **independent L/R tuning**, **AutoEQ offline presets** (KZ, Moondrop, 7Hz, Truthear, Sennheiser, Sony, Beyerdynamic), **limiter headroom safety**, and **pure-tone L/R ear calibration**. Ask which IEM/TWS models to add next to the offline AutoEQ catalog!
-
-### `r/IndianGaming` & `r/IndiaTech`
-- **Title:** `I built a free, ad-free Android audio DSP app with Gaming Mode (BT latency inspector + low-latency EQ) and Hinglish AI tuning`
-- **Angle:** Lead with real pain points — TWS earbuds delay in BGMI/CODM/Valorant, budget OnePlus/Realme/JBL tuning, no ads/subscriptions, voluntary UPI only (no locked features), and ask Indian gamers to test Bluetooth latency on their specific earbuds and report back.
+### Best Alternative High-Reach Free Communities (No Karma Gate!)
+- **XDA Forums** (rootless Android audio/DSP home crowd!)
+- **AlternativeTo** (free review queue — accepts proprietary freeware)
+- **Product Hunt** (maker launch pairing APK + live Web Studio `/studio/`)
+- **LinkedIn & X (Twitter)** (personal builder story)
+- **YouTube Shorts / Instagram Reels** (5 Hinglish/EN demo scripts below)
 
 ---
 
