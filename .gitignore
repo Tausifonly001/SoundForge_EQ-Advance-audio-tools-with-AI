@@ -35,10 +35,11 @@ mobile-app/android/app/profile/
 mobile-app/android/app/release/
 mobile-app/android/captures/
 *.apk
-!/SoundForge-EQ.apk
 *.aab
 *.apks
 *.dex
+launch/release/*.apk
+launch/release/SHA256SUMS.txt
 
 # ─── IDE, OS & Scratch Files ─────────────────────────
 .idea/

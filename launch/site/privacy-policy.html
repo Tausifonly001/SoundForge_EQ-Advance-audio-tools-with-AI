@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — SoundForge EQ</title>
+  <meta name="description" content="Privacy Policy for SoundForge EQ Android Studio &amp; Web DSP. Zero ads, zero trackers, local AES-256-GCM BYOK key storage." />
+  <link rel="icon" type="image/png" href="./icon-512.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-row">
+      <a href="./index.html" class="brand">
+        <img src="./icon-512.png" alt="SoundForge EQ Icon" width="32" height="32" />
+        <span>SoundForge EQ</span>
+      </a>
+      <nav class="nav-links">
+        <a href="./index.html">Home</a>
+        <a href="./privacy-policy.html" aria-current="page">Privacy Policy</a>
+        <a href="./terms.html">Terms</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container legal-doc">
+    <p class="eyebrow">Legal &amp; Privacy</p>
+    <h1>Privacy Policy</h1>
+    <p class="meta">
+      <strong>Effective Date:</strong> December 28, 2026 &nbsp;•&nbsp;
+      <strong>Package:</strong> <code>com.soundforge.eq.soundforge_mobile</code> &nbsp;•&nbsp;
+      <strong>Developer:</strong> Tausifonly001 (MD Tausif Ali Ansari)
+    </p>
+
+    <div class="callout">
+      <strong>Plain-Language Summary:</strong> SoundForge EQ has <strong>zero accounts</strong>, <strong>zero ads</strong>, <strong>zero trackers</strong>, and <strong>zero analytics SDKs</strong>. Your audio, presets, calibration data, and optional BYOK AI keys stay on your device.
+    </div>
+
+    <h2>1. Information We Do Not Collect</h2>
+    <p>SoundForge EQ operates without a developer-owned tracking server and does not collect personal identifiers, email addresses, advertising IDs, crash telemetry, usage analytics, location, contacts, photos, SMS, call logs, background audio recordings, or payment card/banking credentials.</p>
+
+    <h2>2. Android Permissions &amp; Purpose</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Permission</th>
+            <th>When Requested</th>
+            <th>Purpose</th>
+            <th>Leaves Device?</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>FOREGROUND_SERVICE</code> / <code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code></td>
+            <td>When DSP service is enabled</td>
+            <td>Keeps system-wide audio DSP active during playback</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td><code>POST_NOTIFICATIONS</code></td>
+            <td>Android 13+ runtime prompt</td>
+            <td>Displays the persistent DSP control notification</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td><code>MODIFY_AUDIO_SETTINGS</code></td>
+            <td>Install-time</td>
+            <td>Attaches Android hardware <code>DynamicsProcessing</code> / EQ / limiter effects</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td><code>INTERNET</code></td>
+            <td>Only when you use BYOK AI Tuner</td>
+            <td>Connects directly to your chosen AI provider endpoint (OpenRouter, Groq, Google Gemini, OpenCode, or Custom OpenAI-compatible URL)</td>
+            <td>Only to your selected AI provider</td>
+          </tr>
+          <tr>
+            <td><code>RECORD_AUDIO</code></td>
+            <td>Strictly opt-in runtime prompt</td>
+            <td>Used only for Live FFT Spectrum and Acoustic Latency Test; processed live in memory and discarded immediately</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td><code>BLUETOOTH</code> (≤11) / <code>BLUETOOTH_CONNECT</code> (12+)</td>
+            <td>Strictly opt-in runtime prompt</td>
+            <td>Reads bonded earbud profile UUIDs (A2DP / LE Audio TMAP / GMAP) for Gaming Mode latency diagnostics</td>
+            <td>No</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>3. BYOK AI Sound Tuner</h2>
+    <p>The AI Sound Tuner follows a strict <strong>Bring Your Own Key (BYOK)</strong> architecture with no SoundForge backend proxy:</p>
+    <ul>
+      <li>Requests go directly from your device to the provider you choose. We never see your API keys or prompts.</li>
+      <li>On Android, API keys are encrypted locally using <strong>AndroidKeyStore AES-256-GCM</strong>.</li>
+      <li><code>.soundforge.json</code> backup/export files explicitly exclude stored AI API keys.</li>
+      <li>Your prompts and multi-turn chat context are governed by the privacy policy of the AI provider you select.</li>
+    </ul>
+
+    <h2>4. Voluntary Developer Support</h2>
+    <p>SoundForge EQ is free with no paywalls, ads, or locked features. Opening the optional <strong>Support the Developer</strong> screen hands off payments entirely externally:</p>
+    <ul>
+      <li><strong>India (UPI):</strong> Generates a static, amount-free <code>upi://pay</code> intent launched in your chosen UPI app (Google Pay, PhonePe, Paytm, BHIM). We never see your bank details or PIN.</li>
+      <li><strong>International (Buy Me a Coffee):</strong> Opens <code>buymeacoffee.com</code> in your external browser under their privacy policy and terms.</li>
+    </ul>
+
+    <h2>5. Web Studio</h2>
+    <p>The hosted static 32-bit Web DSP studio (<code>/studio/</code>) processes audio locally inside the Web Audio API and stores presets/BYOK keys in local browser storage only. Audio files are never uploaded to SoundForge EQ. The Web Studio loads Tailwind CSS and GSAP scripts from <code>cdn.jsdelivr.net</code>; optional PHP/MySQL cloud preset sync (<code>frontend/api/</code>) is not enabled on the hosted demo and runs only if you self-host your own server.</p>
+
+    <h2>6. Data Retention, Deletion &amp; Privacy Rights</h2>
+    <p>Because all data is stored locally on your device, you can export presets via <code>.soundforge.json</code> at any time, or permanently erase all stored data via <strong>Android Settings → Apps → SoundForge EQ → Storage → Clear data</strong> or by uninstalling the app. This supports user control principles under India's DPDP Act, GDPR, and CCPA.</p>
+
+    <h2>7. Children's Privacy</h2>
+    <p>SoundForge EQ is a general-audience audio tool and is not directed to children under 13. We do not knowingly collect personal information from children.</p>
+
+    <h2>8. Hearing Safety Notice</h2>
+    <p>Excessive EQ gain, loudness enhancement, or disabled limiters can damage hearing or speakers/earbuds. Always listen at safe volumes.</p>
+
+    <h2>9. Policy Updates &amp; Contact</h2>
+    <p>Changes to this policy will appear on this page with an updated effective date. For questions, privacy requests, or security reports:</p>
+    <ul>
+      <li><strong>GitHub Issues (Primary Support Channel):</strong> <a href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/issues" rel="noopener noreferrer">SoundForge EQ Issue Tracker</a></li>
+      <li><strong>Developer Profile:</strong> <a href="https://github.com/Tausifonly001" rel="noopener noreferrer">Tausifonly001</a> (MD Tausif Ali Ansari)</li>
+    </ul>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>© 2026 Tausifonly001 — SoundForge EQ. All Rights Reserved.</span>
+      <span><a href="./index.html">Home</a> • <a href="./terms.html">Terms</a></span>
+    </div>
+  </footer>
+</body>
+</html>
