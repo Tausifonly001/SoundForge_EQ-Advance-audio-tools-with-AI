@@ -58,6 +58,32 @@
 
 ---
 
+## Repository Structure
+
+```text
+SoundForge AI/
+├── mobile-app/         # Flutter UI + native Kotlin DynamicsProcessing DSP engine
+├── frontend/           # Independent 32-bit Web Audio DSP Studio (+ optional PHP/MySQL API)
+├── ai-service/         # Optional Node.js AI microservice (.env gitignored)
+├── launch/
+│   ├── site/           # Live GitHub Pages site, /studio/ static demo, Privacy & Terms
+│   ├── assets/         # Master store icons & banners (heavy exports/videos gitignored)
+│   ├── *.md            # ASO listings, publishing playbook & 30-day marketing calendar
+│   └── *.py / *.ps1    # Asset/ad renderers & live GitHub download stats checker
+├── .github/workflows/  # Automated API 36 release CI & GitHub Pages deployment
+├── .githooks/          # Pre-commit guard blocking secrets, APKs & >5 MiB files
+├── PRIVACY_POLICY.md   # Privacy Policy & Android permission disclosures
+├── SECURITY.md         # Security policy & APK checksum verification guide
+└── LICENSE             # Proprietary Source-Visible License (All Rights Reserved)
+```
+
+To enable commit safety checks on any local clone:
+```bash
+git config core.hooksPath .githooks
+```
+
+---
+
 ## Development Quick Start
 
 ### Android Studio App

@@ -26,7 +26,7 @@ App stores (Samsung, Indus, Uptodown, APKPure) require **real screenshots** of t
 
 ## 2. Deploy Free Landing Page & Privacy Policy (Cloudflare Pages — ₹0)
 
-1. Confirm `launch/site/privacy-policy.html`, `launch/site/terms.html`, and `launch/PRIVACY_POLICY.md` list your preferred support channel (currently configured to GitHub Issues with zero invented email addresses; add a dedicated public email alias before submitting to any store portal that requires one).
+1. Confirm `launch/site/privacy-policy.html`, `launch/site/terms.html`, and root `PRIVACY_POLICY.md` list your preferred support channel (currently configured to GitHub Issues with zero invented email addresses; add a dedicated public email alias before submitting to any store portal that requires one).
 2. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com) (no credit card required).
 3. Go to **Workers & Pages → Create → Pages → Upload assets** (zero Git setup needed!).
 4. Project name: `soundforge-eq` → gives you free HTTPS URL **`https://soundforge-eq.pages.dev`**!

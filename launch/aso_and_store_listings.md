@@ -57,7 +57,7 @@ Privacy Policy: https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tool
   `Initial v1.0.0 release: system-wide DynamicsProcessing DSP (PreEQ, 3-Band MBC, PostEQ, Limiter), 7/10/12/35-band EQ console, 30 offline AutoEQ profiles across 18 brands, Low-Latency Gaming Mode & Bluetooth latency inspector, L/R Ear Calibration wizard, Diagnostics signals, Quick Settings Tile, 3 studio themes, and AES-256-GCM encrypted BYOK AI Sound Tuner (English & Hinglish). Zero ads, zero trackers.`
 - **Asset Specs Required:**
   - App Icon: `512×512` PNG (use `launch/assets/icon-512.png`)
-  - Feature / Cover Graphic: `1024×500` PNG (`launch/assets/feature-graphic-1024x500.png`)
+  - Feature / Cover Graphic: `1024×500` PNG (`launch/site/assets/feature-graphic-1024x500.png`)
   - Screenshots: 4–8 real phone screenshots (recommended `1080×1920` or `1080×2400` PNG/JPG)
 
 ---

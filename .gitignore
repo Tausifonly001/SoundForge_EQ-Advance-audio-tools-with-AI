@@ -1,22 +1,30 @@
-# ─── Secrets & Environment Credentials ───────────────
+# ─── Secrets, Keys & Environment Credentials ─────────
 .env
 .env.*
 !.env.example
 ai-service/.env
+secrets/
+credentials*.json
 *.key
 *.pem
 *.p12
+*.pfx
 *.jks
 *.keystore
 key.properties
 local.properties
 google-services.json
 
-# ─── Node / JS Dependencies ──────────────────────────
+# ─── Node / JS / Python Dependencies & Caches ────────
 node_modules/
 **/node_modules/
 npm-debug.log*
 yarn-error.log*
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # ─── Flutter / Dart Build & Tooling ──────────────────
 mobile-app/build/
@@ -38,8 +46,29 @@ mobile-app/android/captures/
 *.aab
 *.apks
 *.dex
-launch/release/*.apk
-launch/release/SHA256SUMS.txt
+*.ipa
+*.so.bak
+
+# ─── Heavy Media & Local Marketing / Release Outputs ─
+# Keep these safely on disk locally; publish binaries via GitHub Releases.
+launch/release/
+launch/ads/
+launch/assets/itch_screenshots/
+launch/assets/screenshots/
+launch/assets/promo-card-*.png
+launch/assets/og-banner-1200x630.png
+launch/assets/feature-graphic-1024x500.png
+launch/assets/icon-512-rounded.png
+launch/PRIVACY_POLICY.md
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.wav
+*.flac
+*.mp3
+*.zip
 
 # ─── IDE, OS & Scratch Files ─────────────────────────
 .idea/
@@ -49,4 +78,7 @@ launch/release/SHA256SUMS.txt
 Thumbs.db
 desktop.ini
 *.log
+*.bak
+*.tmp
 tmp/
+scratch/

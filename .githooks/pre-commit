@@ -1,0 +1,55 @@
+#!/bin/sh
+# SoundForge EQ — Local Pre-Commit Safety Guard
+# Enable on any clone with: git config core.hooksPath .githooks
+# Blocks accidental commits of secrets, signing keys, APKs, heavy media, or >5 MB files.
+
+MAX_BYTES=5242880 # 5 MiB
+FAILED=0
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$STAGED" ] && exit 0
+
+for FILE in $STAGED; do
+  LOWER=$(printf '%s' "$FILE" | tr '[:upper:]' '[:lower:]')
+
+  # 1. Block forbidden filenames & extensions
+  case "$LOWER" in
+    .env|*/.env|.env.*|*/.env.*)
+      case "$LOWER" in
+        *.env.example) ;;
+        *) echo "[BLOCKED] Environment/secret file staged: $FILE"; FAILED=1 ;;
+      esac
+      ;;
+    *.jks|*.keystore|*.pem|*.p12|*.pfx|*.key|*key.properties|*local.properties|*google-services.json)
+      echo "[BLOCKED] Signing/credential file staged: $FILE"; FAILED=1
+      ;;
+    *.apk|*.aab|*.apks|*.ipa|*.mp4|*.mov|*.avi|*.mkv|*.wav|*.zip)
+      echo "[BLOCKED] Compiled binary/media file staged (use GitHub Releases instead): $FILE"; FAILED=1
+      ;;
+  esac
+
+  # 2. Block files larger than 5 MiB
+  if [ -f "$FILE" ]; then
+    SIZE=$(wc -c < "$FILE" | tr -d '[:space:]')
+    if [ "$SIZE" -gt "$MAX_BYTES" ]; then
+      echo "[BLOCKED] File exceeds 5 MiB limit ($SIZE bytes): $FILE"
+      FAILED=1
+    fi
+  fi
+done
+
+# 3. Scan added lines for common hardcoded API key / private key patterns
+DIFF_ADDED=$(git diff --cached -U0 --diff-filter=ACM | grep '^+' | grep -v '^+++')
+if printf '%s\n' "$DIFF_ADDED" | grep -Eq '(AIza[0-9A-Za-z_-]{30,}|sk-[0-9A-Za-z_-]{20,}|gsk_[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{30,}|gho_[0-9A-Za-z]{30,}|AKIA[0-9A-Z]{16}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)'; then
+  echo "[BLOCKED] Potential hardcoded API key or private key detected in staged diff!"
+  FAILED=1
+fi
+
+if [ "$FAILED" -ne 0 ]; then
+  echo ""
+  echo "Commit aborted to keep the repository clean and secure."
+  echo "Unstage blocked files with: git restore --staged <file>"
+  exit 1
+fi
+
+exit 0

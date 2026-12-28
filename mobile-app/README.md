@@ -1,16 +1,16 @@
-# soundforge_mobile
+# SoundForge EQ — Android App (`mobile-app/`)
 
-A new Flutter project.
+Native Android system-wide audio DSP workstation built with **Flutter** and **Kotlin** (`DynamicsProcessing` API 28+, graceful fallback on API 26–27, target API 36, 16 KB page-size aligned).
 
-## Getting Started
+For full documentation, downloads, Privacy Policy, and screenshots, see the root [README.md](../README.md) and [live website](https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/).
 
-This project is a starting point for a Flutter application.
+## Development & Tests
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release
+```
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Official signed release APKs are built and verified automatically by [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml).
