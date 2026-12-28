@@ -808,6 +808,26 @@ async function runTests() {
     const swText = fs.readFileSync(path.join(rootDir, 'frontend', 'sw.js'), 'utf8');
     assert(swText.includes('./assets/js/supportConfig.js') && swText.includes('./assets/js/qrGenerator.js'));
 
+    // ── Test 12: Pro Web Studio Telemetry (Pre FFT, Tone Curve, Phase Correlation, Note Label)
+    assert(engine.getPreFrequencyData() instanceof Uint8Array);
+    const stereoData = engine.getStereoTimeDomainData();
+    assert(stereoData.left instanceof Float32Array && stereoData.right instanceof Float32Array);
+
+    engine.analyserL.getFloatTimeDomainData = (arr) => { for (let i = 0; i < arr.length; i++) arr[i] = 0.5; };
+    engine.analyserR.getFloatTimeDomainData = (arr) => { for (let i = 0; i < arr.length; i++) arr[i] = -0.5; };
+    assert(Math.abs(engine.getMeterLevels().correlation - (-1.0)) < 0.01, 'Inverted L/R must yield -1.0 phase correlation');
+    engine.analyserR.getFloatTimeDomainData = (arr) => { for (let i = 0; i < arr.length; i++) arr[i] = 0.5; };
+    assert(Math.abs(engine.getMeterLevels().correlation - 1.0) < 0.01, 'Identical L/R must yield +1.0 phase correlation');
+
+    engine.resetAllDSP();
+    engine.updateEnhancer({ bassBoost: 6.0, bassCutoffHz: 100 });
+    const toneResp = engine.getToneResponseDb(new Float32Array([30, 1000, 16000]));
+    assert(toneResp[0] > 5.0 && Math.abs(toneResp[1]) < 0.5, 'Tone response curve must reflect low-shelf bass boost');
+
+    vm.runInNewContext(fs.readFileSync(path.join(jsDir, 'visualizer.js'), 'utf8'), sandbox);
+    assert.strictEqual(sandbox.freqToNoteLabel(440), 'A4', '440 Hz must map to A4');
+    assert.strictEqual(sandbox.freqToNoteLabel(880), 'A5', '880 Hz must map to A5');
+
     console.log('WEB_REGRESSION_SUITE_PASSED_ALL_ASSERTIONS');
 }
 

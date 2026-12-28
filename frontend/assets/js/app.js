@@ -83,8 +83,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const outputVal = document.getElementById('output-val');
     const meterL = document.getElementById('meter-l');
     const meterR = document.getElementById('meter-r');
+    const meterRmsL = document.getElementById('meter-rms-l');
+    const meterRmsR = document.getElementById('meter-rms-r');
+    const meterHoldL = document.getElementById('meter-hold-l');
+    const meterHoldR = document.getElementById('meter-hold-r');
     const meterLDb = document.getElementById('meter-l-db');
     const meterRDb = document.getElementById('meter-r-db');
+    const corrMarker = document.getElementById('corr-marker');
+    const corrVal = document.getElementById('corr-val');
+    const limiterGrFill = document.getElementById('limiter-gr-fill');
+    const compGrFill = document.getElementById('comp-gr-fill');
+    const headerSrPill = document.getElementById('header-sr-pill');
+    const signalChainStrip = document.getElementById('signal-chain-strip');
+    const btnOpenShortcuts = document.getElementById('btn-open-shortcuts');
+    const shortcutsModal = document.getElementById('shortcuts-modal');
+    const btnCloseShortcuts = document.getElementById('btn-close-shortcuts');
+    const btnVizPre = document.getElementById('btn-viz-pre');
+    const btnVizHold = document.getElementById('btn-viz-hold');
+    const vizDbScale = document.getElementById('viz-db-scale');
+    const vizExtraControls = document.getElementById('viz-extra-controls');
+    const vizHintText = document.getElementById('viz-hint-text');
     const clipLedL = document.getElementById('clip-led-l');
     const clipLedR = document.getElementById('clip-led-r');
     const limiterToggle = document.getElementById('limiter-toggle');
@@ -1115,12 +1133,181 @@ document.addEventListener('DOMContentLoaded', () => {
             : 'text-[11px] font-mono-num px-2 py-1 rounded-lg bg-cyan-500/10 text-cyan-300 border border-cyan-500/25';
     }
 
-    // ─── Visualizer Mode Tabs ────────────────────────
+    // ─── Visualizer Mode Tabs & Mastering Controls ───
+    const VIZ_HINTS = {
+        curve: 'Drag nodes for Freq/Gain • Scroll wheel for Q • Double-click canvas to add band',
+        bars: 'Logarithmic 72-band FFT spectrum with falling peak-hold & composite curve overlay',
+        scope: 'Real-time post-DSP time-domain waveform (amplitude vs. window milliseconds)',
+        vector: '45° rotated M/S Lissajous goniometer — vertical = Mono/Mid, horizontal = Side width',
+    };
+
+    function syncVizToolbar(mode) {
+        if (vizExtraControls) {
+            vizExtraControls.classList.toggle('hidden', mode === 'scope' || mode === 'vector');
+        }
+        if (btnVizPre) btnVizPre.classList.toggle('hidden', mode !== 'curve');
+        const vizLegend = document.querySelector('.viz-legend');
+        if (vizLegend) vizLegend.classList.toggle('hidden', mode === 'scope' || mode === 'vector');
+        if (vizHintText) vizHintText.textContent = VIZ_HINTS[mode] || VIZ_HINTS.curve;
+    }
+
     vizModeTabs.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-viz-mode]');
         if (!btn) return;
+        const mode = btn.dataset.vizMode;
         vizModeTabs.querySelectorAll('[data-viz-mode]').forEach((b) => b.classList.toggle('active', b === btn));
-        visualizer.setMode(btn.dataset.vizMode);
+        visualizer.setMode(mode);
+        syncVizToolbar(mode);
+    });
+    syncVizToolbar(visualizer.mode);
+
+    if (btnVizPre) {
+        btnVizPre.addEventListener('click', () => {
+            const next = !visualizer.showPreSpectrum;
+            visualizer.setShowPreSpectrum(next);
+            btnVizPre.classList.toggle('active', next);
+        });
+    }
+    if (btnVizHold) {
+        btnVizHold.addEventListener('click', () => {
+            const next = !visualizer.showPeakHold;
+            visualizer.setShowPeakHold(next);
+            btnVizHold.classList.toggle('active', next);
+        });
+    }
+    if (vizDbScale) {
+        vizDbScale.addEventListener('change', () => {
+            visualizer.setDbRange(Number(vizDbScale.value));
+        });
+    }
+
+    function activateDspTab(tab) {
+        dspRackTabs.querySelectorAll('[data-dsp-tab]').forEach((b) => b.classList.toggle('active', b.dataset.dspTab === tab));
+        ['eq', 'dynamics', 'spatial'].forEach((name) => {
+            document.getElementById(`dsp-pane-${name}`).classList.toggle('hidden', name !== tab);
+        });
+        eqToolbar.classList.toggle('hidden', tab !== 'eq');
+    }
+
+    if (signalChainStrip) {
+        signalChainStrip.addEventListener('click', (e) => {
+            const node = e.target.closest('.chain-node');
+            if (!node) return;
+            if (node.dataset.jumpTab) {
+                activateDspTab(node.dataset.jumpTab);
+                document.getElementById(`dsp-pane-${node.dataset.jumpTab}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } else if (node.dataset.jumpTarget) {
+                const target = document.getElementById(node.dataset.jumpTarget);
+                target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (target && typeof target.focus === 'function') target.focus();
+            }
+        });
+    }
+
+    if (btnOpenShortcuts && shortcutsModal) {
+        btnOpenShortcuts.addEventListener('click', () => shortcutsModal.classList.remove('hidden'));
+    }
+    if (btnCloseShortcuts && shortcutsModal) {
+        btnCloseShortcuts.addEventListener('click', () => shortcutsModal.classList.add('hidden'));
+    }
+    shortcutsModal?.addEventListener('click', (e) => {
+        if (e.target === shortcutsModal) shortcutsModal.classList.add('hidden');
+    });
+
+    function updateSignalChainUI() {
+        if (!signalChainStrip) return;
+        const cfg = audioEngine.config;
+        const enh = cfg.enhancer || {};
+        const st = cfg.stereo || {};
+        const hasEqMove = audioEngine.bands.some((b) => b.enabled && (Math.abs(b.gain) > 0.05 || !['peaking', 'lowshelf', 'highshelf'].includes(b.type)));
+        const toneActive = Boolean(enh.subRumbleGuard || Math.abs(enh.bassBoost || 0) > 0.05 || Math.abs(enh.trebleAir || 0) > 0.05 || (enh.warmth || 0) > 0.01);
+        const msActive = Boolean(st.mono || st.swapLR || Math.abs((st.width ?? 1) - 1) > 0.01 || Math.abs(st.balance || 0) > 0.01 || (st.crossfeed || 0) > 0.01);
+        const states = {
+            src: true,
+            preamp: Math.abs(cfg.preamp || 0) > 0.05,
+            eq: hasEqMove,
+            posteq: Boolean(cfg.postEqEnabled && audioEngine.postEqBands.length > 0),
+            tone: toneActive,
+            comp: Boolean(cfg.compressor?.enabled),
+            mbc: Boolean(cfg.mbc?.enabled),
+            stereo: msActive,
+            reverb: Boolean(enh.reverbEnabled && (enh.reverbMix || 0) > 0.01),
+            limiter: Boolean(cfg.limiterEnabled),
+            out: Math.abs((cfg.outputGain ?? 1) - 1) > 0.01,
+        };
+        signalChainStrip.querySelectorAll('.chain-node').forEach((btn) => {
+            const stage = btn.dataset.chainStage;
+            const on = Boolean(states[stage]);
+            const led = btn.querySelector('.chain-led');
+            const bypassDim = cfg.bypassed && stage !== 'src' && stage !== 'out';
+            btn.classList.toggle('is-active', on && !bypassDim);
+            btn.classList.toggle('is-bypassed', bypassDim);
+            if (led) {
+                led.classList.toggle('active', on && !bypassDim);
+                led.classList.toggle('warn', stage === 'limiter' && !cfg.limiterEnabled && !bypassDim);
+            }
+        });
+        if (headerSrPill) {
+            const khz = (audioEngine.getSampleRate() / 1000).toFixed(audioEngine.getSampleRate() % 1000 === 0 ? 0 : 1);
+            headerSrPill.textContent = `32-BIT • ${khz} kHz`;
+        }
+    }
+
+    // Double-click neutral reset for key studio sliders
+    [
+        [preampSlider, 0],
+        [outputSlider, 100],
+        [speedSlider, 1.0],
+        [stereoWidth, 100],
+        [stereoBalance, 0],
+        [stereoCrossfeed, 0],
+        [enhancerBass, 0],
+        [enhancerAir, 0],
+        [enhancerWarmth, 0],
+        [compMakeup, 0],
+        [bandGainSlider, 0],
+    ].forEach(([el, defVal]) => {
+        if (!el) return;
+        el.title = el.title ? `${el.title} (double-click to reset)` : 'Double-click to reset to default';
+        el.addEventListener('dblclick', () => {
+            el.value = defVal;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+
+    // Pro keyboard shortcuts (ignored while editing text fields)
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+            shortcutsModal.classList.add('hidden');
+            return;
+        }
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            e.preventDefault();
+            if (e.shiftKey) triggerRedo();
+            else triggerUndo();
+            return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+            e.preventDefault();
+            triggerRedo();
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        if (e.code === 'Space') {
+            e.preventDefault();
+            btnPlay?.click();
+        } else if (e.key.toLowerCase() === 'b') {
+            btnMasterBypass?.click();
+        } else if (e.key.toLowerCase() === 'm') {
+            btnStereoMono?.click();
+        } else if (e.key === '?') {
+            shortcutsModal?.classList.toggle('hidden');
+        }
     });
 
     // ─── DSP Rack Tabs ───────────────────────────────
@@ -1676,6 +1863,7 @@ document.addEventListener('DOMContentLoaded', () => {
         reverbMixVal.textContent = `${Math.round(e.reverbMix * 100)}%`;
 
         syncEQEditorUI();
+        updateSignalChainUI();
     }
 
     // ─── Real-Time Metering Loop ─────────────────────
@@ -1683,16 +1871,54 @@ document.addEventListener('DOMContentLoaded', () => {
         return Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
     }
 
+    let meterHoldLVal = 0;
+    let meterHoldRVal = 0;
+    let meterHoldLDecay = 0;
+    let meterHoldRDecay = 0;
+
     function meterTick() {
         const m = audioEngine.getMeterLevels();
-        meterL.style.width = `${dbToMeterWidth(m.peakL)}%`;
-        meterR.style.width = `${dbToMeterWidth(m.peakR)}%`;
+        const peakLW = dbToMeterWidth(m.peakL);
+        const peakRW = dbToMeterWidth(m.peakR);
+        const rmsLW = dbToMeterWidth(m.rmsL);
+        const rmsRW = dbToMeterWidth(m.rmsR);
+
+        meterL.style.width = `${peakLW}%`;
+        meterR.style.width = `${peakRW}%`;
+        if (meterRmsL) meterRmsL.style.width = `${rmsLW}%`;
+        if (meterRmsR) meterRmsR.style.width = `${rmsRW}%`;
+
+        if (peakLW >= meterHoldLVal) { meterHoldLVal = peakLW; meterHoldLDecay = 0.08; }
+        else { meterHoldLVal = Math.max(0, meterHoldLVal - meterHoldLDecay); meterHoldLDecay = Math.min(1.8, meterHoldLDecay * 1.06); }
+        if (peakRW >= meterHoldRVal) { meterHoldRVal = peakRW; meterHoldRDecay = 0.08; }
+        else { meterHoldRVal = Math.max(0, meterHoldRVal - meterHoldRDecay); meterHoldRDecay = Math.min(1.8, meterHoldRDecay * 1.06); }
+        if (meterHoldL) {
+            meterHoldL.style.left = `${Math.min(99, meterHoldLVal)}%`;
+            meterHoldL.style.opacity = meterHoldLVal > 1 ? '1' : '0';
+        }
+        if (meterHoldR) {
+            meterHoldR.style.left = `${Math.min(99, meterHoldRVal)}%`;
+            meterHoldR.style.opacity = meterHoldRVal > 1 ? '1' : '0';
+        }
+
         meterLDb.textContent = m.peakL <= -60 ? '-∞' : `${m.peakL.toFixed(1)}`;
         meterRDb.textContent = m.peakR <= -60 ? '-∞' : `${m.peakR.toFixed(1)}`;
         clipLedL.classList.toggle('clipped', m.clipL);
         clipLedR.classList.toggle('clipped', m.clipR);
+
+        const limGr = Math.max(0, -m.limiterReduction);
+        const compGr = Math.max(0, -m.compReduction);
         limiterGrText.textContent = `${m.limiterReduction.toFixed(1)} dB GR`;
         compGrText.textContent = `${m.compReduction.toFixed(1)} dB GR`;
+        if (limiterGrFill) limiterGrFill.style.width = `${Math.min(100, (limGr / 18) * 100)}%`;
+        if (compGrFill) compGrFill.style.width = `${Math.min(100, (compGr / 18) * 100)}%`;
+
+        if (corrMarker && corrVal) {
+            const c = Number.isFinite(m.correlation) ? Math.max(-1, Math.min(1, m.correlation)) : 0;
+            corrMarker.style.left = `${((c + 1) * 50).toFixed(1)}%`;
+            corrMarker.style.backgroundColor = c < -0.2 ? '#ef4444' : c < 0.25 ? '#f59e0b' : '#22d3ee';
+            corrVal.textContent = `${c >= 0 ? '+' : ''}${c.toFixed(2)}`;
+        }
         requestAnimationFrame(meterTick);
     }
 
@@ -1841,10 +2067,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (aiChatbot.isConfigReady) {
             const activeModelLabel = aiChatbot.lastUsedModel || (cfg.autoSelectModel ? 'Auto-Model' : cfg.model);
             aiProviderPill.textContent = `${provider.label} • ${activeModelLabel}`;
-            aiProviderPill.className = 'text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+            aiProviderPill.className = 'text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0';
         } else {
             aiProviderPill.textContent = 'Add API Key';
-            aiProviderPill.className = 'text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+            aiProviderPill.className = 'text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0';
         }
 
         aiHistoryCount.textContent = `${aiChatbot.sessions.length}`;

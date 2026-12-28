@@ -7,6 +7,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b0f17">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="author" content="Tausifonly001">
@@ -46,7 +47,7 @@
                 <div>
                     <div class="flex items-center gap-2">
                         <h1 class="logo-text text-lg sm:text-xl font-bold tracking-tight">SoundForge EQ</h1>
-                        <span class="hidden sm:inline-block text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">32-BIT DSP</span>
+                        <span id="header-sr-pill" class="header-sr-badge text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">32-BIT • 48 kHz</span>
                     </div>
                     <p class="text-[0.65rem] text-zinc-500 tracking-wider uppercase">Independent Studio • &copy; 2026 Tausifonly001</p>
                 </div>
@@ -82,6 +83,11 @@
                     AI Tuner
                 </button>
 
+                <!-- Keyboard Shortcuts -->
+                <button id="btn-open-shortcuts" class="btn-ghost text-xs font-mono-num" title="Keyboard shortcuts (?)">
+                    ?
+                </button>
+
                 <!-- Support the Developer (Optional) -->
                 <button id="btn-open-support" class="btn-ghost text-xs" title="Voluntary Support the Developer (Optional)">
                     Support
@@ -110,6 +116,32 @@
             </div>
         </nav>
         <div class="h-px bg-gradient-to-r from-transparent via-cyan-500/35 to-transparent"></div>
+        <!-- Live Interactive Mastering Signal Chain Strip -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-2.5 pb-1">
+            <div id="signal-chain-strip" class="signal-chain-strip" aria-label="DSP signal flow">
+                <button type="button" class="chain-node" data-chain-stage="src" data-jump-target="source-tabs" title="Active Audio Source"><span class="chain-led active"></span><span>SRC</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="preamp" data-jump-target="preamp-slider" title="Preamp Headroom"><span class="chain-led active"></span><span>PRE</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="eq" data-jump-tab="eq" title="Stage 1 Parametric PreEQ"><span class="chain-led active"></span><span>PreEQ</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="posteq" data-jump-tab="eq" title="Stage 2 Headphone PostEQ"><span class="chain-led"></span><span>PostEQ</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="tone" data-jump-tab="spatial" title="Sub-Rumble, Bass Shelf, Air &amp; Warmth"><span class="chain-led"></span><span>TONE</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="comp" data-jump-tab="dynamics" title="Master Dynamics Compressor"><span class="chain-led"></span><span>COMP</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="mbc" data-jump-tab="dynamics" title="3-Band Multiband Compressor"><span class="chain-led"></span><span>MBC</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="stereo" data-jump-tab="spatial" title="Mid-Side Stereo &amp; Crossfeed"><span class="chain-led"></span><span>M/S</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="reverb" data-jump-tab="spatial" title="Spatial IR Ambience"><span class="chain-led"></span><span>REV</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="limiter" data-jump-tab="dynamics" title="Brickwall Safety Limiter"><span class="chain-led active"></span><span>LIM</span></button>
+                <span class="chain-arrow">&rsaquo;</span>
+                <button type="button" class="chain-node" data-chain-stage="out" data-jump-target="output-slider" title="Master Output Gain"><span class="chain-led active"></span><span>OUT</span></button>
+            </div>
+        </div>
     </header>
 
     <!-- ═══ MAIN WORKSPACE ═════════════════════════════ -->
@@ -281,28 +313,50 @@
                     </div>
                 </div>
 
-                <!-- Live Peak / RMS dBFS Meters -->
-                <div class="p-3 rounded-xl bg-[#0a0a0f]/80 border border-white/10 space-y-2.5">
+                <!-- Live Peak / RMS dBFS Meters & Phase Correlation -->
+                <div class="p-3 rounded-xl studio-inset space-y-2.5">
                     <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-zinc-400 font-medium">Output Meters (dBFS)</span>
-                        <span class="text-[10px] text-zinc-500">Tap LED to clear clip</span>
+                        <span class="font-medium" style="color: var(--text-primary);">Output Meters (dBFS)</span>
+                        <span class="text-[10px]" style="color: var(--text-dim);">Peak / RMS • Click LED to clear</span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="font-mono-num text-[11px] text-zinc-400 w-3">L</span>
-                        <div class="meter-track flex-1"><div id="meter-l" class="meter-fill"></div></div>
-                        <span id="meter-l-db" class="font-mono-num text-[11px] text-zinc-400 w-12 text-right">-∞</span>
+                        <span class="font-mono-num text-[11px] w-3" style="color: var(--text-muted);">L</span>
+                        <div class="meter-track flex-1">
+                            <div id="meter-l" class="meter-fill"></div>
+                            <div id="meter-rms-l" class="meter-rms-fill"></div>
+                            <div id="meter-hold-l" class="meter-peak-hold"></div>
+                        </div>
+                        <span id="meter-l-db" class="font-mono-num text-[11px] w-11 text-right" style="color: var(--text-muted);">-∞</span>
                         <button id="clip-led-l" class="clip-led" title="Left Clip Hold — click to clear"></button>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="font-mono-num text-[11px] text-zinc-400 w-3">R</span>
-                        <div class="meter-track flex-1"><div id="meter-r" class="meter-fill"></div></div>
-                        <span id="meter-r-db" class="font-mono-num text-[11px] text-zinc-400 w-12 text-right">-∞</span>
+                        <span class="font-mono-num text-[11px] w-3" style="color: var(--text-muted);">R</span>
+                        <div class="meter-track flex-1">
+                            <div id="meter-r" class="meter-fill"></div>
+                            <div id="meter-rms-r" class="meter-rms-fill"></div>
+                            <div id="meter-hold-r" class="meter-peak-hold"></div>
+                        </div>
+                        <span id="meter-r-db" class="font-mono-num text-[11px] w-11 text-right" style="color: var(--text-muted);">-∞</span>
                         <button id="clip-led-r" class="clip-led" title="Right Clip Hold — click to clear"></button>
                     </div>
-                    <div class="flex items-center justify-between text-[11px] pt-1 border-t border-white/5">
-                        <span class="text-zinc-400">Limiter Protection</span>
+                    <div class="meter-scale pl-5 pr-16">
+                        <span>-60</span><span>-48</span><span>-36</span><span>-24</span><span>-12</span><span>0</span>
+                    </div>
+                    <div class="flex items-center gap-2 pt-1.5 border-t border-white/5">
+                        <span class="text-[10px] font-mono-num uppercase tracking-wider w-10" style="color: var(--text-dim);">Phase</span>
+                        <div class="corr-track flex-1">
+                            <div class="corr-center"></div>
+                            <div id="corr-marker" class="corr-marker"></div>
+                        </div>
+                        <span id="corr-val" class="font-mono-num text-[10px] w-11 text-right" style="color: var(--text-muted);">0.00</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 text-[11px] pt-1.5 border-t border-white/5">
+                        <span style="color: var(--text-muted);">Limiter (-0.5 dBFS)</span>
+                        <div class="gr-track flex-1 max-w-20" title="Limiter gain reduction">
+                            <div id="limiter-gr-fill" class="gr-fill"></div>
+                        </div>
                         <label class="flex items-center gap-2 cursor-pointer">
-                            <span id="limiter-gr-text" class="font-mono-num text-[10px] text-zinc-500">0.0 dB GR</span>
+                        <span class="font-mono-num text-[10px] text-zinc-500 whitespace-nowrap" id="limiter-gr-text">0.0 dB GR</span>
                             <span class="toggle-switch">
                                 <input type="checkbox" id="limiter-toggle" checked>
                                 <span class="toggle-track"></span>
@@ -314,20 +368,42 @@
         </div>
 
         <!-- ─── INTERACTIVE PARAMETRIC CURVE & SPECTRUM ── -->
-        <section class="visualizer-section glass-card p-3 sm:p-4 space-y-2">
+        <section class="visualizer-section glass-card p-3 sm:p-4 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2 px-1">
-                <div class="flex items-center gap-3">
-                    <div class="section-title">Real-Time Response &amp; Spectrum</div>
-                    <span class="hidden md:inline text-[11px] text-zinc-500">Drag nodes for Freq/Gain • Scroll for Q • Double-click/tap to add band</span>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="section-title">Real-Time Response &amp; Analyzer</div>
+                    <div class="viz-legend items-center gap-2.5">
+                        <span class="viz-legend-item"><span class="viz-legend-dot dot-pre"></span>Pre</span>
+                        <span class="viz-legend-item"><span class="viz-legend-dot dot-post"></span>Post</span>
+                        <span class="viz-legend-item"><span class="viz-legend-dot dot-eq"></span>PreEQ</span>
+                        <span class="viz-legend-item"><span class="viz-legend-dot dot-posteq"></span>PostEQ</span>
+                        <span class="viz-legend-item"><span class="viz-legend-dot dot-tone"></span>Tone</span>
+                    </div>
                 </div>
-                <div class="studio-tabs" id="viz-mode-tabs">
-                    <button class="studio-tab active" data-viz-mode="curve">EQ Curve + FFT</button>
-                    <button class="studio-tab" data-viz-mode="bars">Spectrum Bars</button>
-                    <button class="studio-tab" data-viz-mode="scope">Oscilloscope</button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div id="viz-extra-controls" class="flex items-center gap-1">
+                        <button type="button" id="btn-viz-pre" class="viz-chip active" title="Toggle Pre-DSP input ghost FFT trace">PRE</button>
+                        <button type="button" id="btn-viz-hold" class="viz-chip active" title="Toggle falling Peak-Hold spectrum trace">HOLD</button>
+                        <select id="viz-db-scale" class="viz-scale-select" title="Vertical dB display range">
+                            <option value="12">±12 dB</option>
+                            <option value="18">±18 dB</option>
+                            <option value="24" selected>±24 dB</option>
+                        </select>
+                    </div>
+                    <div class="studio-tabs" id="viz-mode-tabs">
+                        <button class="studio-tab active" data-viz-mode="curve">EQ + FFT</button>
+                        <button class="studio-tab" data-viz-mode="bars">Bars</button>
+                        <button class="studio-tab" data-viz-mode="scope">Scope</button>
+                        <button class="studio-tab" data-viz-mode="vector">Vectorscope</button>
+                    </div>
                 </div>
             </div>
-            <div class="visualizer-wrap border border-white/5">
+            <div class="visualizer-wrap">
                 <canvas id="visualizer-canvas"></canvas>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono-num" style="color: var(--text-dim);">
+                <span id="viz-hint-text">Drag nodes for Freq/Gain • Scroll wheel for Q • Double-click canvas to add band</span>
+                <span>Press <kbd class="kbd-key">?</kbd> for studio shortcuts</span>
             </div>
         </section>
 
@@ -427,7 +503,7 @@
                             <div class="flex items-center justify-between text-xs">
                                 <span class="text-zinc-400">Q / Bandwidth (0.1–18)</span>
                                 <div class="flex items-center gap-1">
-                                    <input type="number" id="band-q-num" class="ai-input !w-20 !py-1 !px-2 text-xs font-mono-num text-right" min="0.1" max="18" step="0.05">
+                                    <input type="number" id="band-q-num" class="ai-input !w-20 !py-1 !px-2 text-xs font-mono-num text-right" min="0.1" max="18" step="0.01">
                                     <span class="text-[11px] text-zinc-500">Q</span>
                                 </div>
                             </div>
@@ -451,8 +527,11 @@
                             <h3 class="text-sm font-semibold text-zinc-100">Master Dynamics Compressor</h3>
                             <p class="text-xs text-zinc-500">Shape transient punch or tame dynamic peaks</p>
                         </div>
-                        <div class="flex items-center gap-3">
-                            <span id="comp-gr-text" class="font-mono-num text-xs text-indigo-300">0.0 dB GR</span>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <div class="gr-track comp-gr-track w-16" title="Compressor gain reduction">
+                                <div id="comp-gr-fill" class="gr-fill"></div>
+                            </div>
+                            <span id="comp-gr-text" class="font-mono-num text-xs text-cyan-300 whitespace-nowrap min-w-[4.5rem] text-right">0.0 dB GR</span>
                             <label class="toggle-switch">
                                 <input type="checkbox" id="comp-enabled">
                                 <span class="toggle-track"></span>
@@ -688,7 +767,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <div class="section-title">AI Sound Tuner Chatbot (BYOK)</div>
-                        <span id="ai-provider-pill" class="text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Add API Key</span>
+                        <span id="ai-provider-pill" class="text-[10px] font-mono-num px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">Add API Key</span>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button id="btn-ai-history" class="btn-ghost text-xs" title="Browse saved multi-turn chat sessions">History (<span id="ai-history-count">0</span>)</button>
@@ -905,6 +984,28 @@
         </div>
     </div>
 
+    <!-- ═══ KEYBOARD SHORTCUTS MODAL ══════════════════ -->
+    <div id="shortcuts-modal" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+        <div class="auth-card space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 id="shortcuts-title" class="text-lg font-bold" style="color: var(--text-primary);">Studio Keyboard Shortcuts</h2>
+                <button type="button" id="btn-close-shortcuts" class="btn-ghost text-xs">Close</button>
+            </div>
+            <div class="space-y-2 text-xs">
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Play / Pause transport</span><kbd class="kbd-key">Space</kbd></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Toggle Master A/B Bypass</span><kbd class="kbd-key">B</kbd></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Toggle Mono Sum check</span><kbd class="kbd-key">M</kbd></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Undo last DSP change</span><span><kbd class="kbd-key">Ctrl</kbd> + <kbd class="kbd-key">Z</kbd></span></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Redo DSP change</span><span><kbd class="kbd-key">Ctrl</kbd> + <kbd class="kbd-key">Shift</kbd> + <kbd class="kbd-key">Z</kbd></span></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Reset any knob/slider to neutral</span><span class="font-mono-num" style="color: var(--text-muted);">Double-click</span></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Adjust EQ band Q factor</span><span class="font-mono-num" style="color: var(--text-muted);">Scroll Wheel</span></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Add new EQ band on analyzer</span><span class="font-mono-num" style="color: var(--text-muted);">Double-click</span></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Open this shortcuts guide</span><kbd class="kbd-key">?</kbd></div>
+                <div class="shortcut-row"><span style="color: var(--text-muted);">Close active modal</span><kbd class="kbd-key">Esc</kbd></div>
+            </div>
+        </div>
+    </div>
+
     <!-- ═══ SUPPORT THE DEVELOPER MODAL (OPTIONAL) ═════ -->
     <div id="support-modal" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="support-modal-title">
         <div class="auth-card auth-card-lg space-y-4">
@@ -964,20 +1065,23 @@
                         <p class="text-[10px] font-mono-num uppercase tracking-wider mt-0.5" style="color: var(--text-dim);">Buy Me a Coffee &bull; External HTTPS Page</p>
                     </div>
 
-                    <div id="support-bmc-configured" class="space-y-3 flex-1 flex flex-col">
+                    <div id="support-bmc-configured" class="space-y-2.5 flex-1 flex flex-col">
                         <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
                             You will be redirected to a secure external Buy Me a Coffee contribution page in your browser. No Indian UPI account, app login, or recurring subscription is required.
                         </p>
-                        <div class="support-copy-row">
-                            <span id="support-bmc-url" class="font-mono-num text-[11px] truncate" style="color: var(--text-primary);"></span>
-                            <button type="button" id="btn-support-copy-bmc" class="btn-ghost !py-1 !px-2.5 text-[11px] whitespace-nowrap">Copy Link</button>
+                        <div class="text-[11px] leading-relaxed p-2.5 rounded-lg" style="background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-muted);">
+                            Supports international cards &amp; global currencies handled directly by Buy Me a Coffee. Pick any one-time amount on their page.
                         </div>
-                        <div class="mt-auto space-y-2 pt-2">
+                        <div class="support-copy-row">
+                            <span id="support-bmc-url" class="font-mono-num text-[10.5px] truncate" style="color: var(--text-primary);"></span>
+                            <button type="button" id="btn-support-copy-bmc" class="btn-ghost !py-1 !px-2 text-[11px] whitespace-nowrap shrink-0">Copy Link</button>
+                        </div>
+                        <div class="space-y-1.5 pt-1">
                             <a id="btn-support-bmc" href="#" target="_blank" rel="noopener noreferrer" class="btn-bmc w-full text-center text-xs block">
                                 Open Buy Me a Coffee
                             </a>
                             <p class="text-[10px] leading-snug" style="color: var(--text-dim);">
-                                Choose any one-time amount and supported currency directly on Buy Me a Coffee. SoundForge EQ never collects or stores card details.
+                                SoundForge EQ never collects or stores card details.
                             </p>
                         </div>
                     </div>

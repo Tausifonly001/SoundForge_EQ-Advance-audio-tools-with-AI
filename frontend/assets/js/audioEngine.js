@@ -2111,6 +2111,50 @@ class AudioEngine {
         return data;
     }
 
+    getPreFrequencyData() {
+        const analyser = this.preAnalyser;
+        if (!analyser) return new Uint8Array(0);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(data);
+        return data;
+    }
+
+    getStereoTimeDomainData() {
+        if (!this.isInitialized || !this.analyserL || !this.analyserR) {
+            return { left: new Float32Array(0), right: new Float32Array(0) };
+        }
+        this.analyserL.getFloatTimeDomainData(this.meterBufferL);
+        this.analyserR.getFloatTimeDomainData(this.meterBufferR);
+        return { left: this.meterBufferL, right: this.meterBufferR };
+    }
+
+    getToneResponseDb(frequencyArray) {
+        const len = frequencyArray.length;
+        const dbOut = new Float32Array(len);
+        const enh = this.config.enhancer || {};
+        const sr = this.getSampleRate();
+        const filters = [];
+        if (enh.subRumbleGuard) {
+            filters.push({ type: 'highpass', freq: enh.subRumbleHz || 28, Q: 0.707, gain: 0 });
+        }
+        if (Math.abs(enh.bassBoost || 0) > 1e-4) {
+            filters.push({ type: 'lowshelf', freq: enh.bassCutoffHz || 85, Q: enh.bassQ || 0.707, gain: enh.bassBoost || 0 });
+        }
+        if (Math.abs(enh.trebleAir || 0) > 1e-4) {
+            filters.push({ type: 'highshelf', freq: 9500, Q: 0.707, gain: enh.trebleAir || 0 });
+        }
+        if (!filters.length) return dbOut;
+        for (let i = 0; i < len; i++) {
+            const f = frequencyArray[i];
+            let sumDb = 0;
+            for (const flt of filters) {
+                sumDb += linearToDb(computeBiquadMagnitude(flt.type, flt.freq, flt.Q, flt.gain, f, sr));
+            }
+            dbOut[i] = sumDb;
+        }
+        return dbOut;
+    }
+
     getTimeDomainData() {
         const analyser = this.postAnalyser;
         if (!analyser) return new Float32Array(0);
@@ -2233,6 +2277,7 @@ class AudioEngine {
                 rmsL: -120, rmsR: -120,
                 clipL: false, clipR: false,
                 compReduction: 0, limiterReduction: 0,
+                correlation: 0,
             };
         }
 
@@ -2241,21 +2286,27 @@ class AudioEngine {
 
         let maxL = 0, sumL = 0;
         let maxR = 0, sumR = 0;
+        let sumLR = 0;
         const len = this.meterBufferL.length;
 
         for (let i = 0; i < len; i++) {
-            const sL = Math.abs(this.meterBufferL[i]);
-            const sR = Math.abs(this.meterBufferR[i]);
+            const vL = this.meterBufferL[i];
+            const vR = this.meterBufferR[i];
+            const sL = Math.abs(vL);
+            const sR = Math.abs(vR);
             if (sL > maxL) maxL = sL;
             if (sR > maxR) maxR = sR;
-            sumL += sL * sL;
-            sumR += sR * sR;
+            sumL += vL * vL;
+            sumR += vR * vR;
+            sumLR += vL * vR;
         }
 
         const peakL = linearToDb(maxL);
         const peakR = linearToDb(maxR);
         const rmsL = linearToDb(Math.sqrt(sumL / len));
         const rmsR = linearToDb(Math.sqrt(sumR / len));
+        const denom = Math.sqrt(sumL * sumR);
+        const correlation = denom > 1e-9 ? Math.max(-1, Math.min(1, sumLR / denom)) : 0;
 
         if (peakL >= -0.1) this.clipHoldL = true;
         if (peakR >= -0.1) this.clipHoldR = true;
@@ -2267,6 +2318,7 @@ class AudioEngine {
             clipR: this.clipHoldR,
             compReduction: this.config.compressor.enabled && this.compressorNode ? this.compressorNode.reduction : 0,
             limiterReduction: this.config.limiterEnabled && this.limiterNode ? this.limiterNode.reduction : 0,
+            correlation,
         };
     }
 

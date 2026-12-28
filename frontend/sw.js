@@ -1,5 +1,5 @@
 // SoundForge EQ — Copyright (c) 2026 Tausifonly001 — All Rights Reserved.
-const CACHE_NAME = 'soundforge-eq-v4';
+const CACHE_NAME = 'soundforge-eq-v5';
 const SHELL_ASSETS = [
     './index.php',
     './manifest.json',
