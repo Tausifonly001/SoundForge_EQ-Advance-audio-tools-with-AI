@@ -1,4 +1,4 @@
-﻿# SoundForge EQ — Zero-Budget Free Analytics Checker
+# SoundForge EQ — Zero-Budget Free Analytics Checker
 # Fetches live public GitHub Releases download counts, repo stats, and latest build metadata.
 # Run anytime: pwsh -File ".\launch\check_stats.ps1"
 
