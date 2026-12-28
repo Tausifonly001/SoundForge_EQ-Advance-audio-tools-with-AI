@@ -233,7 +233,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Startup Support popup appears on app launch, dismisses cleanly, and header Support button opens screen', (tester) async {
+  testWidgets('Default app launch skips unsolicited support popup, header Support button opens screen, and explicit popup works', (tester) async {
     final dsp = DspController();
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -241,24 +241,16 @@ void main() {
       dsp.dispose();
     });
 
-    // Launch real default SoundForgeApp (showStartupSupportDialog defaults to true)
+    // Launch real default SoundForgeApp (showStartupSupportDialog defaults to false)
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(SoundForgeApp(dsp: dsp));
     await tester.pumpAndSettle();
 
-    // Startup popup is visible immediately with clear Support + Dismiss actions
-    expect(find.byType(SupportDeveloperStartupDialog), findsOneWidget);
-    expect(find.byKey(const Key('support-popup-cta')), findsOneWidget);
-    expect(find.byKey(const Key('support-popup-later')), findsOneWidget);
-    expect(find.byKey(const Key('support-popup-close')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    // Dismiss via "Maybe Later" proceeds straight into the app
-    await tester.tap(find.byKey(const Key('support-popup-later')));
-    await tester.pumpAndSettle();
+    // No unsolicited donation popup on cold launch; user lands straight in the studio
     expect(find.byType(SupportDeveloperStartupDialog), findsNothing);
     expect(find.text('SoundForge EQ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     // Header "Support" button is immediately visible without opening menus
     expect(find.byKey(const Key('header-support-button')), findsOneWidget);

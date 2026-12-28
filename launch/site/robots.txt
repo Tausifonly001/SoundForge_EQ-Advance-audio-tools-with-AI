@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/sitemap.xml

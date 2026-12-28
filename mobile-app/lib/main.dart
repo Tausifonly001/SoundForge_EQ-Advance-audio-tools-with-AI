@@ -27,7 +27,7 @@ class SoundForgeApp extends StatefulWidget {
   const SoundForgeApp({
     super.key,
     this.dsp,
-    this.showStartupSupportDialog = true,
+    this.showStartupSupportDialog = false,
   });
 
   @override
@@ -82,7 +82,7 @@ class SoundForgeHomePage extends StatefulWidget {
   const SoundForgeHomePage({
     super.key,
     required this.dsp,
-    this.showStartupSupportDialog = true,
+    this.showStartupSupportDialog = false,
   });
 
   @override
