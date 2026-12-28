@@ -31,7 +31,7 @@
   - Per-app session attachment (`AudioPlaybackCallback`), optional Legacy Session `0` global mode, Quick Settings Tile, and automatic Bluetooth/Wired/Speaker routing. *(System-wide effect attachment may vary by OEM or player app.)*
 - **Studio Console (`lib/main.dart`, `dsp_engine.dart`):**
   - `7`, `10`, `12`, and `Custom (up to 35 bands)` consoles + independent Left/Right channel editing.
-  - **31 Offline AutoEQ Profiles** across 18 brands (`7Hz`, `AKG`, `Apple`, `Audio-Technica`, `Beyerdynamic`, `Bose`, `JBL`, `KZ`, `Marshall`, `Moondrop`, `Nothing`, `OnePlus`, `Philips`, `Realme`, `Samsung`, `Sennheiser`, `Sony`, `Truthear`).
+  - **30 Offline AutoEQ Profiles** across 18 brands (`7Hz`, `AKG`, `Apple`, `Audio-Technica`, `Beyerdynamic`, `Bose`, `JBL`, `KZ`, `Marshall`, `Moondrop`, `Nothing`, `OnePlus`, `Philips`, `Realme`, `Samsung`, `Sennheiser`, `Sony`, `Truthear`).
   - **Gaming Mode & Latency Diagnostics (`gaming_mode.dart`, `BluetoothLatencyInspector.kt`, `LatencyBenchmarkEngine.kt`):** Low-Latency DSP (`5–20 ms` frames) vs Direct Zero-DSP passthrough, stage bypass toggles, Bluetooth A2DP / LE Audio (`TMAP`/`GMAP`) profile inspection, and acoustic latency benchmark.
   - Guided L/R **Ear Calibration Wizard** + Diagnostics (`Pink Noise`, `Sine`, `20 Hz–20 kHz Sweep`, `Polarity Check`).
   - 25-step **Undo/Redo**, **3 Studio Themes** (`Cyan-Slate`, `AMOLED`, `Daylight`), `.soundforge.json` backup/restore (explicitly excludes AI API keys).

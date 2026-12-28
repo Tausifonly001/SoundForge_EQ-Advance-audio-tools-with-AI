@@ -219,7 +219,7 @@ if __name__ == "__main__":
         1024, 500, ASSETS / "feature-graphic-1024x500.png",
         "No Root • Zero Ads • Zero Trackers",
         "SoundForge EQ",
-        "System-wide Android DynamicsProcessing DSP, 31 AutoEQ profiles, Gaming Mode &amp; BYOK AI Sound Tuner.",
+        "System-wide Android DynamicsProcessing DSP, 30 AutoEQ profiles, Gaming Mode &amp; BYOK AI Sound Tuner.",
         ["Android 8.0+", "3-Band MBC", "AutoEQ", "BYOK AI"],
         compact=True,
     )
@@ -230,7 +230,7 @@ if __name__ == "__main__":
         "Android Audio DSP Tool",
         "SoundForge EQ",
         "Studio-grade equalizer, AutoEQ, Gaming Mode &amp; encrypted BYOK AI. Free &amp; ad-free.",
-        ["No Root", "Zero Ads", "31 AutoEQ"],
+        ["No Root", "Zero Ads", "30 AutoEQ"],
         compact=True,
     )
 
@@ -239,7 +239,7 @@ if __name__ == "__main__":
         1200, 630, ASSETS / "og-banner-1200x630.png",
         "Free System-Wide Android DSP",
         "SoundForge EQ",
-        "PreEQ + 3-Band MBC + PostEQ + Limiter, 31 offline AutoEQ profiles, Gaming Mode &amp; Hinglish/English BYOK AI.",
+        "PreEQ + 3-Band MBC + PostEQ + Limiter, 30 offline AutoEQ profiles, Gaming Mode &amp; Hinglish/English BYOK AI.",
         ["No Root", "Zero Ads", "Zero Trackers", "AES-256-GCM BYOK"],
         compact=False,
     )
@@ -251,7 +251,7 @@ if __name__ == "__main__":
         "Android (Flutter + Kotlin) • 32-Bit Web DSP",
         "SoundForge EQ",
         "Turn everyday earphones, IEMs, TWS &amp; speakers into a studio-tuned system with zero ads and zero tracking.",
-        ["DynamicsProcessing", "31 AutoEQ", "Gaming Mode", "BYOK AI"],
+        ["DynamicsProcessing", "30 AutoEQ", "Gaming Mode", "BYOK AI"],
         compact=False,
     )
 
@@ -269,7 +269,7 @@ if __name__ == "__main__":
         ASSETS / "promo-card-01-dsp.png",
     )
     make_feature_card(
-        2, "Offline Headphone Correction", "31 AutoEQ Profiles Built In",
+        2, "Offline Headphone Correction", "30 AutoEQ Profiles Built In",
         "Instant tuning presets for popular IEMs, TWS earbuds & over-ear headphones.",
         [
             "Sony, Sennheiser, Moondrop, KZ, 7Hz & Truthear",

@@ -15,7 +15,7 @@
 > **What's actually inside (v1.0.0):**
 > - Native Android `DynamicsProcessing` DSP (API 28+; fallback on Android 8.0+): `PreEQ`, `3-Band Multiband Compressor`, `PostEQ` headphone correction, `InputGain`, and `Limiter`
 > - `7 / 10 / 12 / Custom (up to 35 bands)` consoles + independent Left/Right tuning + 25-step undo/redo
-> - **31 offline AutoEQ profiles** across 18 brands (Sony, Sennheiser, Moondrop, KZ, 7Hz, Truthear, JBL, Apple, Samsung, OnePlus, Nothing, Realme & more)
+> - **30 offline AutoEQ profiles** across 18 brands (Sony, Sennheiser, Moondrop, KZ, 7Hz, Truthear, JBL, Apple, Samsung, OnePlus, Nothing, Realme & more)
 > - **Gaming Mode**: Low-Latency DSP (`5–20 ms` frames) or Direct Zero-DSP passthrough + Bluetooth A2DP / LE Audio (TMAP/GMAP) inspector + acoustic latency test
 > - Guided L/R Ear Calibration wizard + Pink Noise, Sine, Sweep & Polarity diagnostics
 > - Optional **BYOK AI Sound Tuner** (OpenRouter, Groq, Google Gemini, OpenCode, or custom OpenAI-compatible URL) in **English or Hinglish** — API keys stay encrypted locally with AndroidKeyStore AES-256-GCM
@@ -29,7 +29,7 @@
 >
 > Zyadatar equalizer apps me ads aur subscriptions bhar diye jate hain. Maine **SoundForge EQ** banaya hai jo bilkul free hai, zero ads aur zero trackers ke saath:
 > - System-wide Android hardware DSP (`PreEQ` + `3-Band MBC` + `PostEQ` + `Limiter`) — **bina root**
-> - **31 offline AutoEQ presets** (KZ, Moondrop, 7Hz, Truthear, Sony, OnePlus, Realme, Nothing, JBL, Samsung, etc.)
+> - **30 offline AutoEQ presets** (KZ, Moondrop, 7Hz, Truthear, Sony, OnePlus, Realme, Nothing, JBL, Samsung, etc.)
 > - **Gaming Mode** (Low-Latency DSP ya Zero-DSP Direct mode + Bluetooth latency inspector)
 > - **Ear Calibration Wizard** + Pink Noise / Sweep / Polarity Check
 > - **AI Sound Tuner (Hinglish & English)** — bas apni free API key (Groq/OpenRouter/Gemini) lagao aur likho *"thoda tight bass aur vocal crisp karo"*! Key aapke phone me AES-256-GCM se encrypted rehti hai.
@@ -44,7 +44,7 @@
 > **Important:** Always read each subreddit's pinned self-promotion rules first, use the right flair, respond genuinely to every comment, and never drop bare links or ask for upvotes. Do **not** post in `r/fossdroid` while the license is proprietary.
 
 ### `r/AndroidApps` (`[DEV]` flair required)
-- **Title:** `[DEV] SoundForge EQ – Free, no-root system-wide DynamicsProcessing equalizer with 31 offline AutoEQ profiles, Gaming Mode & optional BYOK AI (no ads, no trackers)`
+- **Title:** `[DEV] SoundForge EQ – Free, no-root system-wide DynamicsProcessing equalizer with 30 offline AutoEQ profiles, Gaming Mode & optional BYOK AI (no ads, no trackers)`
 - **Body:** Focus on *why* you built it, real tech stack (Flutter + Kotlin `DynamicsProcessing`, AES-256-GCM key vault, zero trackers/ads, voluntary tip menu only), exact limitations (`minSdk 26`, full `DynamicsProcessing` on API 28+, proprietary source-visible license), direct download link + SHA-256 + request for device-specific feedback (Samsung One UI, Xiaomi HyperOS, Pixel, etc.).
 
 ### `r/headphones` / `r/iems` / `r/inearfidelity` (Check weekly thread rules first!)
@@ -58,7 +58,7 @@
 
 ## 3. XDA Forums Thread (High-Intent Power-User Hub)
 - **Subforum:** Android Software Development / Android Apps and Games
-- **Title:** `[APP][8.0+][NO-ROOT] SoundForge EQ v1.0.0 — System-Wide DynamicsProcessing DSP, 3-Band MBC, 31 AutoEQ, Gaming Mode & BYOK AI [Zero Ads/Trackers]`
+- **Title:** `[APP][8.0+][NO-ROOT] SoundForge EQ v1.0.0 — System-Wide DynamicsProcessing DSP, 3-Band MBC, 30 AutoEQ, Gaming Mode & BYOK AI [Zero Ads/Trackers]`
 - **Structure:**
   1. Overview + honest badge (`No Root | No Ads | No Trackers | Source-Visible`)
   2. Verified feature breakdown + permissions explained one by one
@@ -73,7 +73,7 @@
 1. **Tweet 1 (Hook + banner image):**  
    I got tired of Android equalizer apps full of ads, subscriptions, and trackers.  
    So I built **SoundForge EQ** — a free, no-root system-wide DSP studio for Android.  
-   31 offline AutoEQ profiles. Gaming Mode. Encrypted BYOK AI (English + Hinglish).  
+   30 offline AutoEQ profiles. Gaming Mode. Encrypted BYOK AI (English + Hinglish).  
    Zero ads. Zero trackers.  
    Thread 👇
 2. **Tweet 2 (DSP Stack):**  
@@ -83,7 +83,7 @@
    • InputGain + protective Limiter  
    • 7 / 10 / 12 / up to 35 parametric bands + L/R channel editing  
 3. **Tweet 3 (AutoEQ & Calibration):**  
-   Comes with **31 offline AutoEQ profiles** across 18 brands (Sony, Sennheiser, Moondrop, KZ, 7Hz, Truthear, JBL, Apple, Samsung, OnePlus, Nothing, Realme...).  
+   Comes with **30 offline AutoEQ profiles** across 18 brands (Sony, Sennheiser, Moondrop, KZ, 7Hz, Truthear, JBL, Apple, Samsung, OnePlus, Nothing, Realme...).  
    Plus a guided L/R pure-tone Ear Calibration wizard & Pink Noise / Sweep / Polarity test signals.
 4. **Tweet 4 (Gaming Mode):**  
    Play mobile games on TWS earbuds?  
@@ -104,7 +104,7 @@
 > I just shipped **SoundForge EQ v1.0.0** — a zero-budget, dual-platform audio DSP workstation (Android + Web Audio) built with Flutter, native Kotlin `DynamicsProcessing`, and a zero-backend BYOK AI Sound Tuner.
 >
 > **3 engineering decisions I'm proud of:**
-> 1. **Zero tracking, zero backend:** Every DSP control, 31-profile AutoEQ catalog, and calibration wizard runs 100% offline. Optional AI tuning connects directly from the device to the user's chosen OpenAI-compatible provider — with keys encrypted in **AndroidKeyStore AES-256-GCM** and stripped from `.soundforge.json` backups.
+> 1. **Zero tracking, zero backend:** Every DSP control, 30-profile AutoEQ catalog, and calibration wizard runs 100% offline. Optional AI tuning connects directly from the device to the user's chosen OpenAI-compatible provider — with keys encrypted in **AndroidKeyStore AES-256-GCM** and stripped from `.soundforge.json` backups.
 > 2. **Hardware-aware DSP + Gaming Mode:** Full `PreEQ → 3-Band MBC → PostEQ → Limiter` pipeline on API 28+ with graceful fallback on Android 8.0+, plus a Low-Latency / Direct Zero-DSP toggle and Bluetooth LE Audio profile inspection.
 > 3. **Automated release trust:** GitHub Actions runs static analysis, 27 tests, release signing, `apksigner` verification, and publishes `SHA256SUMS.txt` alongside every build.
 >
@@ -115,7 +115,7 @@
 
 ## 6. Facebook Groups Post (India Audiophile / Android / Mobile Gaming Groups)
 Keep it short, conversational, and helpful — attach 2 real screenshots + 1 promo card, answer every question in comments, avoid spamming multiple groups on the same day.
-- Lead with: *"Made a free, no-ad system-wide Android equalizer for ₹500–₹3000 earphones/IEMs & TWS. Works without root, includes 31 AutoEQ presets + Gaming Mode + Hinglish AI tuner. Tested APK with SHA-256 here: https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI. Let me know which phone + earbuds you use and if you want a preset added!"*
+- Lead with: *"Made a free, no-ad system-wide Android equalizer for ₹500–₹3000 earphones/IEMs & TWS. Works without root, includes 30 AutoEQ presets + Gaming Mode + Hinglish AI tuner. Tested APK with SHA-256 here: https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI. Let me know which phone + earbuds you use and if you want a preset added!"*
 
 ---
 
@@ -141,7 +141,7 @@ I enjoy your coverage of [specific recent video/article about Android apps or bu
 
 I just launched SoundForge EQ v1.0.0 — a free, ad-free, tracker-free system-wide Android audio DSP app (Flutter + Kotlin DynamicsProcessing) built on a ₹0 budget. A few things your audience might find useful:
 • No-root PreEQ, 3-Band Multiband Compressor, PostEQ & protective Limiter
-• 31 offline AutoEQ profiles across 18 brands (KZ, Moondrop, Sony, OnePlus, JBL, etc.)
+• 30 offline AutoEQ profiles across 18 brands (KZ, Moondrop, Sony, OnePlus, JBL, etc.)
 • Low-Latency Gaming Mode + Bluetooth A2DP/LE Audio inspector
 • Optional Hinglish/English BYOK AI Sound Tuner (encrypted via AndroidKeyStore AES-256-GCM)
 
