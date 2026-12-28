@@ -1,12 +1,33 @@
-# SoundForge EQ — Android Studio DSP, 32-Bit Web DSP & BYOK AI Sound Tuner
+<div align="center">
+  <img src="launch/assets/readme-hero-banner-1280x480.png" alt="SoundForge EQ — Studio-Grade Android DSP, AutoEQ, Gaming Mode & BYOK AI" width="100%" />
 
-> **Copyright © 2026 [Tausifonly001](https://github.com/Tausifonly001) — All Rights Reserved.**  
-> This repository is **Proprietary Source-Visible**. See [LICENSE](LICENSE) for full terms.
+  <br/><br/>
 
-[![Website & Live Web Studio](https://img.shields.io/badge/Website-Live%20Web%20DSP%20Studio-2dd4bf?style=for-the-badge)](https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/)
-[![Download Latest arm64 APK](https://img.shields.io/badge/Download-arm64--v8a%20APK-38bdf8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ-arm64-v8a.apk)
+  [![Website & Live Web Studio](https://img.shields.io/badge/Website-Live%20Web%20DSP%20Studio-2dd4bf?style=for-the-badge)](https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/)
+  [![Download Latest arm64 APK](https://img.shields.io/badge/Download-arm64--v8a%20APK%20(17%20MB)-38bdf8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ-arm64-v8a.apk)
+  [![Live on itch.io](https://img.shields.io/badge/itch.io-Download%20Free-fa5c5c?style=for-the-badge&logo=itchdotio&logoColor=white)](https://tausifonly001.itch.io/soundforge-eq)
+  [![Privacy Policy](https://img.shields.io/badge/Privacy-Zero%20Ads%20%E2%80%A2%20Zero%20Trackers-34d399?style=for-the-badge)](https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/privacy-policy.html)
+
+  <p>
+    <strong>Copyright © 2026 <a href="https://github.com/Tausifonly001">Tausifonly001</a> — All Rights Reserved.</strong><br/>
+    Proprietary Source-Visible Software • See <a href="LICENSE">LICENSE</a> for full terms.
+  </p>
+</div>
 
 **SoundForge EQ** is a free, ad-free, tracker-free audio DSP workstation spanning a **native Android system-wide DSP engine (Flutter + Kotlin)** and an **independent 32-bit Web Audio DSP studio (`frontend/`)**, powered by an optional **zero-backend BYOK OpenAI-compatible AI Sound Tuner** (English & Hinglish).
+
+## Real Device Screenshots
+
+<p align="center">
+  <img src="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/assets/screenshots/06-eq-active.png" alt="Active 10-Band EQ Console" width="22%" />
+  &nbsp;
+  <img src="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/assets/screenshots/03-dynamics-mbc.png" alt="Limiter & 3-Band Multiband Compressor" width="22%" />
+  &nbsp;
+  <img src="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/assets/screenshots/05-presets-autoeq.png" alt="30 Offline AutoEQ Profiles" width="22%" />
+  &nbsp;
+  <img src="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/assets/screenshots/07-gaming-mode.png" alt="Low-Latency Gaming Mode" width="22%" />
+</p>
+<p align="center"><sub>Captured directly on a physical Android device (Xiaomi <code>2412DPC0AI</code>, Android 17 / API 37).</sub></p>
 
 ---
 
