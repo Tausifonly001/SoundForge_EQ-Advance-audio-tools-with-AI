@@ -16,6 +16,7 @@
 - **Try Live 32-Bit Web DSP Studio:** [https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/studio/](https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/studio/)
 - **Android APK (Recommended — `arm64-v8a`):** [Download `SoundForge-EQ-arm64-v8a.apk`](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ-arm64-v8a.apk)
 - **Android APK (Universal — all ABIs):** [Download `SoundForge-EQ.apk`](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ.apk)
+- **Also Live on itch.io:** [tausifonly001.itch.io/soundforge-eq](https://tausifonly001.itch.io/soundforge-eq)
 - **All Releases & Checksums:** [GitHub Releases & `SHA256SUMS.txt`](https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases)
 - **Auto-Updates (Obtainium):** Add `https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI` in [Obtainium](https://github.com/ImranR98/Obtainium).
 - **Requirements:** Android 8.0+ (`minSdk 26`, `targetSdk 36`, 16 KB page-size aligned; full `DynamicsProcessing` DSP on Android 9+ / `API 28+`).
