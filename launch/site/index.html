@@ -2,278 +2,843 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#05080d" />
   <title>SoundForge EQ — Free System-Wide Android DSP &amp; BYOK AI Sound Tuner</title>
-  <meta name="description" content="Turn everyday earphones, IEMs, TWS earbuds, and speakers into a studio-tuned setup. Free system-wide Android equalizer with DynamicsProcessing, 30 offline AutoEQ profiles, Gaming Mode, 32-bit Web Studio, and encrypted BYOK AI tuning. Zero ads, zero trackers." />
-  <meta name="keywords" content="SoundForge EQ, Android equalizer, audio DSP, DynamicsProcessing, AutoEQ, parametric EQ, multiband compressor, gaming audio, Bluetooth latency, BYOK AI, no ads equalizer" />
+  <meta name="description" content="Hardware-grade Android equalizer and independent 32-bit Web DSP Studio. PreEQ up to 35 bands, 3-Band Multiband Compressor, PostEQ, 30 offline AutoEQ profiles, Low-Latency Gaming Mode, and encrypted BYOK AI tuning. Free with zero ads or trackers." />
+  <meta name="keywords" content="SoundForge EQ, Android equalizer, DynamicsProcessing, AutoEQ, parametric EQ, multiband compressor, gaming audio, Bluetooth LE Audio, BYOK AI, Web Audio DSP, ad-free equalizer" />
+  <meta name="author" content="Tausifonly001 (MD Tausif Ali Ansari)" />
   <link rel="canonical" href="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/" />
-  <meta property="og:title" content="SoundForge EQ — Studio Android DSP &amp; BYOK AI Tuner" />
-  <meta property="og:description" content="No root. No ads. No trackers. System-wide PreEQ + 3-Band MBC + PostEQ + Gaming Mode + Hinglish/English BYOK AI + Live 32-Bit Web Studio." />
-  <meta property="og:image" content="./og-banner-1200x630.png" />
+
+  <meta property="og:site_name" content="SoundForge EQ" />
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/" />
+  <meta property="og:title" content="SoundForge EQ — Studio Android DSP &amp; BYOK AI Sound Tuner" />
+  <meta property="og:description" content="No root. No ads. No trackers. PreEQ + 3-Band MBC + PostEQ + 30 offline AutoEQ profiles + Gaming Mode + Hinglish/English BYOK AI + 32-bit Web Studio." />
+  <meta property="og:image" content="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/og-banner-1200x630.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="SoundForge EQ studio Android DSP overview banner" />
+
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="SoundForge EQ — Studio Android DSP &amp; BYOK AI Sound Tuner" />
+  <meta name="twitter:description" content="System-wide Android DynamicsProcessing equalizer, 30 offline AutoEQ profiles, Gaming Mode, 32-bit Web Studio, and private BYOK AI tuning. Zero ads or trackers." />
+  <meta name="twitter:image" content="https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/og-banner-1200x630.png" />
+
   <link rel="icon" type="image/png" href="./icon-512.png" />
+  <link rel="apple-touch-icon" href="./icon-512.png" />
   <link rel="stylesheet" href="./style.css" />
+  <script src="./site.js" defer></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "SoundForge EQ",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Android 8.0+",
+    "softwareVersion": "1.0.0",
+    "url": "https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/",
+    "downloadUrl": "https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest",
+    "image": "https://tausifonly001.github.io/SoundForge_EQ-Advance-audio-tools-with-AI/og-banner-1200x630.png",
+    "description": "Free system-wide Android audio DSP with PreEQ, 3-Band Multiband Compressor, PostEQ, 30 offline AutoEQ profiles, Gaming Mode, Ear Calibration, optional BYOK AI Sound Tuner, and browser-based 32-bit Web Studio.",
+    "author": {
+      "@type": "Person",
+      "name": "MD Tausif Ali Ansari",
+      "url": "https://github.com/Tausifonly001"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
   <header class="site-header">
     <div class="container nav-row">
-      <a href="./index.html" class="brand">
-        <img src="./icon-512.png" alt="SoundForge EQ Icon" width="32" height="32" />
-        <span>SoundForge EQ</span>
+      <a href="./index.html" class="brand" aria-label="SoundForge EQ Home">
+        <img src="./icon-512.png" alt="" width="32" height="32" />
+        <span class="brand-meta">
+          <span>SoundForge EQ</span>
+          <span class="brand-tag">DSP &amp; AI Console</span>
+        </span>
       </a>
-      <nav class="nav-links" aria-label="Main navigation">
-        <a href="#features">Features</a>
-        <a href="#highlights">Highlights</a>
-        <a href="#download">Download</a>
-        <a href="./studio/index.html">Web Studio</a>
-        <a href="#faq">FAQ</a>
-        <a href="./privacy-policy.html">Privacy</a>
-      </nav>
+
+      <div class="nav-desktop">
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#signal-chain">Signal Chain</a>
+          <a href="#capabilities">Capabilities</a>
+          <a href="#ai-tuner">AI Tuner</a>
+          <a href="#platforms">Platforms</a>
+          <a href="#screenshots">Screenshots</a>
+          <a href="#faq">FAQ</a>
+          <a href="./studio/index.html">Web Studio</a>
+        </nav>
+        <a class="nav-cta" href="#download">Download APK</a>
+      </div>
+
+      <button type="button" class="menu-toggle" data-menu-toggle aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open navigation menu">
+        <svg class="icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+        <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+      </button>
     </div>
   </header>
 
-  <main>
+  <nav id="mobile-drawer" class="mobile-drawer" data-mobile-drawer aria-label="Mobile navigation" aria-hidden="true">
+    <a href="#signal-chain">Signal Chain</a>
+    <a href="#capabilities">Capabilities</a>
+    <a href="#ai-tuner">AI Sound Tuner</a>
+    <a href="#platforms">Android vs Web Studio</a>
+    <a href="#screenshots">Device Screenshots</a>
+    <a href="#faq">FAQ</a>
+    <a href="./privacy-policy.html">Privacy Policy</a>
+    <a href="./terms.html">Terms</a>
+    <div class="drawer-cta-wrap">
+      <a class="btn btn-primary" href="#download">Download Android APK (v1.0.0)</a>
+      <a class="btn btn-secondary" href="./studio/index.html">Launch 32-Bit Web Studio</a>
+    </div>
+  </nav>
+
+  <main id="main-content">
+    <!-- ═══ HERO ═══════════════════════════════════════════════ -->
     <section class="hero">
       <div class="container">
-        <div class="badge-row">
-          <span class="pill">No Root Required</span>
-          <span class="pill sky">Zero Ads • Zero Trackers</span>
-          <span class="pill">v1.0.0 • Free</span>
-        </div>
-        <h1>Studio-Grade <span class="gradient-text">System-Wide Audio</span> for Any Android Phone</h1>
-        <p class="subtitle">
-          Precision hardware DSP (<code>PreEQ</code>, <code>3-Band MBC</code>, <code>PostEQ</code>, <code>Limiter</code>),
-          30 offline AutoEQ profiles, Low-Latency Gaming Mode, a browser-based 32-bit Web Studio, and an optional English &amp; Hinglish BYOK AI Sound Tuner — free with zero tracking.
-        </p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ-arm64-v8a.apk" rel="noopener noreferrer">
-            Download Android APK (arm64)
-          </a>
-          <a class="btn btn-secondary" href="./studio/index.html">
-            Launch Live Web DSP Studio
-          </a>
-          <a class="btn btn-secondary" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest" rel="noopener noreferrer">
-            Universal APK &amp; SHA-256
-          </a>
-        </div>
-        <p class="micro-meta">
-          Android 8.0+ (API 26+) • Full <code>DynamicsProcessing</code> DSP on Android 9+ (API 28+) • Target API 36 • 16 KB page-size aligned • Verify with <code>SHA256SUMS.txt</code>
-        </p>
+        <div class="hero-grid">
+          <div class="hero-content">
+            <div class="hero-status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span>v1.0.0 • Android 8.0+ • No Root • Zero Ads</span>
+            </div>
+            <h1>Precision <span class="accent-word">Studio DSP</span> for Everyday Listening</h1>
+            <p class="hero-copy">
+              Most phone equalizers lock bands behind subscriptions, stuff ads into settings, or only ship 5 blunt sliders.
+              SoundForge EQ puts a real multi-stage hardware rack — <code>PreEQ</code>, <code>3-Band MBC</code>, <code>PostEQ</code>,
+              <code>Limiter</code>, offline AutoEQ profiles, and optional BYOK AI tuning — right on your phone and in your browser.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ-arm64-v8a.apk" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12" />
+                  <path d="m7 10 5 5 5-5" />
+                  <path d="M5 20h14" />
+                </svg>
+                Download APK (arm64 • 17.1 MB)
+              </a>
+              <a class="btn btn-secondary" href="./studio/index.html">
+                Launch Web Studio
+              </a>
+            </div>
+            <p class="hero-meta">
+              <span>Target API 36</span>
+              <span>16 KB page-size aligned</span>
+              <span>SHA-256 verified release</span>
+            </p>
+          </div>
 
-        <img class="banner-img" src="./assets/feature-graphic-1024x500.png" alt="SoundForge EQ Studio Android Audio DSP overview banner" />
-
-        <div class="spec-strip">
-          <div class="spec-box"><strong>Up to 35</strong><span>Parametric EQ Bands</span></div>
-          <div class="spec-box"><strong>3-Band MBC</strong><span>Multiband Compressor</span></div>
-          <div class="spec-box"><strong>30 Profiles</strong><span>Offline AutoEQ Catalog</span></div>
-          <div class="spec-box"><strong>0 Trackers</strong><span>No Ads or Paywalls</span></div>
-        </div>
-      </div>
-    </section>
-
-    <section id="features" class="section">
-      <div class="container">
-        <h2>Engineered Like a Hardware Rack</h2>
-        <p class="section-lead">Built natively on Android <code>DynamicsProcessing</code> + Flutter for audiophiles, everyday earphone users, and mobile gamers — plus an independent 32-bit Web Audio studio.</p>
-        <div class="grid">
-          <article class="card">
-            <span class="tag">Core DSP</span>
-            <h3>Multi-Stage System-Wide Engine</h3>
-            <p>Full <code>PreEQ</code>, adjustable <code>3-Band Multiband Compressor</code>, dual-stage <code>PostEQ</code>, <code>InputGain</code>, and protective <code>Limiter</code>. Automatic fallback to Equalizer + LoudnessEnhancer + Virtualizer on older hardware. System-wide effect attachment varies by Android OEM/player.</p>
-          </article>
-          <article class="card">
-            <span class="tag">EQ Console</span>
-            <h3>7 / 10 / 12 / Custom (35 Bands)</h3>
-            <p>Interactive curve editor, precision sliders, independent Left/Right channel tuning, 25-step undo/redo, and 3 studio themes (Cyan-Slate, AMOLED, Daylight).</p>
-          </article>
-          <article class="card">
-            <span class="tag">Headphone Correction</span>
-            <h3>30 Offline AutoEQ Profiles</h3>
-            <p>Instant presets across 18 brands: Sony, Sennheiser, Moondrop, KZ, 7Hz, Truthear, AKG, Audio-Technica, Beyerdynamic, Bose, JBL, Apple, Samsung, OnePlus, Nothing, Realme, Marshall, and Philips.</p>
-          </article>
-          <article class="card">
-            <span class="tag">Gaming Mode</span>
-            <h3>Low-Latency DSP &amp; BT Inspector</h3>
-            <p>Toggle between Low-Latency DSP (5–20 ms frames) and Direct Zero-DSP passthrough. Inspect bonded Bluetooth A2DP / LE Audio (TMAP/GMAP) profiles and run acoustic latency benchmarks.</p>
-          </article>
-          <article class="card">
-            <span class="tag">Calibration &amp; Tests</span>
-            <h3>Ear Calibration &amp; Diagnostics</h3>
-            <p>Guided Left/Right pure-tone audiogram wizard plus built-in Pink Noise, Sine, 20 Hz–20 kHz Sweep, and Polarity Check generators.</p>
-          </article>
-          <article class="card">
-            <span class="tag">BYOK AI</span>
-            <h3>English &amp; Hinglish AI Sound Tuner</h3>
-            <p>Bring your own API key from OpenRouter, Groq, Google Gemini, OpenCode, or any OpenAI-compatible provider. Keys stay encrypted on-device with AndroidKeyStore AES-256-GCM.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="highlights" class="section">
-      <div class="container">
-        <h2>Real Android App Screenshots</h2>
-        <p class="section-lead">Captured directly from a physical Android device (Xiaomi <code>2412DPC0AI</code>, <code>arm64-v8a</code>, Android 17 / API 37, Daylight Studio theme) with zero mockups.</p>
-        <div class="gallery-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
-          <figure class="gallery-item">
-            <img src="./assets/screenshots/06-eq-active.png" alt="SoundForge EQ live 10-band EQ console running foreground DSP" loading="lazy" />
-            <figcaption>Active 10-Band EQ Console</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/screenshots/02-bass-console.png" alt="SoundForge EQ Output Volume Booster and Bass Tuner Pro" loading="lazy" />
-            <figcaption>Volume Booster &amp; Bass Tuner Pro</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/screenshots/03-dynamics-mbc.png" alt="SoundForge EQ Brickwall Limiter and 3-Band Multiband Compressor" loading="lazy" />
-            <figcaption>Limiter &amp; 3-Band MBC</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/screenshots/04-routes-diagnostics.png" alt="SoundForge EQ Studio Themes and Device-Aware Route Profiles" loading="lazy" />
-            <figcaption>Themes &amp; Route Profiles</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/screenshots/05-presets-autoeq.png" alt="SoundForge EQ 30 offline AutoEQ headphone profiles and backup" loading="lazy" />
-            <figcaption>AutoEQ DB, Export &amp; Presets</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/screenshots/07-gaming-mode.png" alt="SoundForge EQ Low-Latency Gaming Mode screen" loading="lazy" />
-            <figcaption>Gaming Mode (5/10/20 ms)</figcaption>
-          </figure>
+          <div class="rack-unit" aria-label="Interactive parametric EQ response curve preview">
+            <div class="rack-header">
+              <div class="rack-title-group">
+                <span class="rack-led" aria-hidden="true"></span>
+                <span class="rack-name">EQ Response Preview</span>
+                <span class="rack-sub" id="eq-preset-label">Balanced Target</span>
+              </div>
+              <div class="rack-readout">
+                <span class="readout-chip">Peak <strong id="eq-peak-readout">+3.8 dB</strong></span>
+                <span class="readout-chip" id="eq-preamp-chip">Preamp <strong id="eq-preamp-readout">-3.8 dB</strong></span>
+              </div>
+            </div>
+            <div class="eq-canvas-wrap">
+              <canvas id="hero-eq-canvas" class="eq-canvas" width="640" height="268" role="img" aria-label="Interactive parametric equalizer frequency response graph computed in real time with RBJ biquad math"></canvas>
+              <span class="eq-canvas-badge">20 Hz – 20 kHz • ±12 dB • Visual Preview</span>
+            </div>
+            <div class="rack-controls">
+              <div class="preset-strip" role="group" aria-label="Select EQ curve preview preset">
+                <button type="button" class="preset-btn is-active" data-eq-preset="harman" aria-pressed="true">Balanced</button>
+                <button type="button" class="preset-btn" data-eq-preset="bass" aria-pressed="false">Bass Punch</button>
+                <button type="button" class="preset-btn" data-eq-preset="vocal" aria-pressed="false">Vocal</button>
+                <button type="button" class="preset-btn" data-eq-preset="gaming" aria-pressed="false">Gaming</button>
+                <button type="button" class="preset-btn" data-eq-preset="flat" aria-pressed="false">Flat</button>
+              </div>
+              <p class="rack-note">Live RBJ biquad curve preview — auto-computes preamp headroom.</p>
+            </div>
+          </div>
         </div>
 
-        <h3 style="margin:36px 0 6px;font-size:1.25rem;">Specification Cards (Cyan-Slate Theme)</h3>
-        <p class="section-lead" style="margin-bottom:18px;">Quick visual summary graphics — distinct from the live device screenshots above.</p>
-        <div class="gallery-grid">
-          <figure class="gallery-item">
-            <img src="./assets/promo-card-01-dsp.png" alt="SoundForge EQ specification card: System-wide hardware DSP" loading="lazy" />
-            <figcaption>System-Wide Hardware DSP Specs</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/promo-card-02-autoeq.png" alt="SoundForge EQ specification card: 30 offline AutoEQ profiles" loading="lazy" />
-            <figcaption>30 Offline AutoEQ Profiles</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/promo-card-03-gaming.png" alt="SoundForge EQ specification card: Gaming Mode and diagnostics" loading="lazy" />
-            <figcaption>Gaming Mode &amp; Latency Tools</figcaption>
-          </figure>
-          <figure class="gallery-item">
-            <img src="./assets/promo-card-04-ai-privacy.png" alt="SoundForge EQ specification card: Private BYOK AI Tuner" loading="lazy" />
-            <figcaption>Private BYOK AI &amp; Zero Trackers</figcaption>
-          </figure>
+        <div class="spec-rail reveal" aria-label="Verified technical specifications">
+          <div class="spec-cell">
+            <span class="spec-val">35 <span class="unit">Bands</span></span>
+            <span class="spec-label">7 / 10 / 12 / Custom Parametric EQ</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-val">3-<span class="unit">Band MBC</span></span>
+            <span class="spec-label">Adjustable Crossovers &amp; Limiter</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-val">30 <span class="unit">Profiles</span></span>
+            <span class="spec-label">Offline Android AutoEQ (18 Brands)</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-val">0 <span class="unit">Trackers</span></span>
+            <span class="spec-label">No Ads, No Accounts, No Paywalls</span>
+          </div>
         </div>
       </div>
     </section>
 
-    <section id="download" class="section">
+    <!-- ═══ SIGNAL CHAIN ARCHITECTURE ══════════════════════════ -->
+    <section id="signal-chain" class="section section-alt">
       <div class="container">
-        <h2>Download &amp; Install (v1.0.0+1)</h2>
-        <p class="section-lead">Release-signed official APKs built automatically via GitHub Actions with signature verification and 16 KB page-size alignment checks.</p>
-        <div class="table-wrap">
+        <div class="section-head reveal">
+          <div class="section-head-copy">
+            <p class="eyebrow">Architecture</p>
+            <h2>Built Around a Real Signal Chain</h2>
+            <p class="section-lead">
+              Every control sits in a predictable DSP order so corrective headphone curves, dynamics, and personal bass tweaks never fight each other. Select any stage below to inspect how it works.
+            </p>
+          </div>
+        </div>
+
+        <div class="chain-shell reveal">
+          <div class="chain-track" role="tablist" aria-label="SoundForge EQ signal chain stages">
+            <button type="button" role="tab" class="chain-node is-active" data-stage="input" aria-selected="true">
+              <span class="chain-idx">01</span>
+              <span class="chain-name">Input Gain</span>
+              <span class="chain-tag">Headroom</span>
+            </button>
+            <span class="chain-arrow" aria-hidden="true">›</span>
+            <button type="button" role="tab" class="chain-node" data-stage="preeq" aria-selected="false">
+              <span class="chain-idx">02</span>
+              <span class="chain-name">PreEQ</span>
+              <span class="chain-tag">Up to 35 bands</span>
+            </button>
+            <span class="chain-arrow" aria-hidden="true">›</span>
+            <button type="button" role="tab" class="chain-node" data-stage="mbc" aria-selected="false">
+              <span class="chain-idx">03</span>
+              <span class="chain-name">3-Band MBC</span>
+              <span class="chain-tag">Multiband</span>
+            </button>
+            <span class="chain-arrow" aria-hidden="true">›</span>
+            <button type="button" role="tab" class="chain-node" data-stage="posteq" aria-selected="false">
+              <span class="chain-idx">04</span>
+              <span class="chain-name">PostEQ</span>
+              <span class="chain-tag">AutoEQ Stack</span>
+            </button>
+            <span class="chain-arrow" aria-hidden="true">›</span>
+            <button type="button" role="tab" class="chain-node" data-stage="tone" aria-selected="false">
+              <span class="chain-idx">05</span>
+              <span class="chain-name">Tone &amp; Space</span>
+              <span class="chain-tag">Bass / IR / Xfeed</span>
+            </button>
+            <span class="chain-arrow" aria-hidden="true">›</span>
+            <button type="button" role="tab" class="chain-node" data-stage="limiter" aria-selected="false">
+              <span class="chain-idx">06</span>
+              <span class="chain-name">Limiter</span>
+              <span class="chain-tag">Output Ceiling</span>
+            </button>
+          </div>
+
+          <div class="chain-detail" role="tabpanel" aria-live="polite">
+            <div>
+              <h3 id="stage-title">Input Gain &amp; Headroom Trim</h3>
+              <p id="stage-desc">
+                Controls overall pre-EQ headroom so overlapping bass, mid, or AutoEQ boosts stay clean before hitting equalization and dynamics. In the Web Studio, AI tuning changes automatically compute the combined filter response and pull preamp down when needed.
+              </p>
+            </div>
+            <div class="chain-specs">
+              <div class="chain-spec-box" id="stage-meta-a">
+                <span>Android API</span>
+                <strong>InputGain (API 28+)</strong>
+              </div>
+              <div class="chain-spec-box" id="stage-meta-b">
+                <span>Web Studio</span>
+                <strong>32-bit Preamp Node</strong>
+              </div>
+              <div class="chain-spec-box" id="stage-meta-c">
+                <span>Protection</span>
+                <strong>Auto Headroom Check</strong>
+              </div>
+              <div class="chain-spec-box" id="stage-meta-d">
+                <span>History</span>
+                <strong>25-Step Undo / Redo</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ ASYMMETRIC BENTO CAPABILITIES ══════════════════════ -->
+    <section id="capabilities" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-head-copy">
+            <p class="eyebrow">Capabilities</p>
+            <h2>Designed for Real Earphones, Games &amp; Daily Listening</h2>
+            <p class="section-lead">
+              Built natively with Android <code>DynamicsProcessing</code> and Flutter, plus a self-contained browser DSP engine — no bloated cloud dashboard, no locked pro tabs.
+            </p>
+          </div>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card is-featured span-7 reveal">
+            <div>
+              <span class="card-kicker">Core DSP Console</span>
+              <h3>Multi-Stage Android Engine Without Root</h3>
+              <p>
+                Attaches directly to Android's native <code>DynamicsProcessing</code> stack on Android 9+ (API 28+) for full PreEQ, 3-Band Multiband Compression, PostEQ, InputGain, and Limiter — with automatic Equalizer + LoudnessEnhancer + Virtualizer fallback on Android 8.0–8.1 (API 26–27).
+                Includes 25-step undo/redo, independent Left/Right tuning, and 3 studio themes (Cyan-Slate, AMOLED, Daylight).
+              </p>
+            </div>
+            <svg class="eq-svg-strip" viewBox="0 0 560 96" role="img" aria-label="Stylized dual-stage PreEQ and PostEQ response diagram">
+              <line x1="0" y1="48" x2="560" y2="48" stroke="#223047" stroke-width="1" stroke-dasharray="4 4" />
+              <line x1="0" y1="24" x2="560" y2="24" stroke="#182233" stroke-width="1" />
+              <line x1="0" y1="72" x2="560" y2="72" stroke="#182233" stroke-width="1" />
+              <path d="M0 58 C65 62, 115 26, 175 30 C235 34, 275 62, 340 50 C405 38, 455 24, 560 32" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.8" stroke-dasharray="5 4" />
+              <path d="M0 44 C70 28, 125 60, 195 54 C265 48, 320 26, 390 36 C450 45, 500 54, 560 38" fill="none" stroke="#22d3ee" stroke-width="2.4" />
+              <circle cx="96" cy="36" r="4" fill="#05080d" stroke="#22d3ee" stroke-width="2" />
+              <circle cx="242" cy="52" r="4" fill="#05080d" stroke="#22d3ee" stroke-width="2" />
+              <circle cx="366" cy="32" r="4" fill="#05080d" stroke="#22d3ee" stroke-width="2" />
+              <text x="12" y="16" fill="#657690" font-family="ui-monospace, Menlo, monospace" font-size="9">PREEQ (SOLID) + POSTEQ TARGET (DASHED)</text>
+            </svg>
+            <div class="metric-pair">
+              <div><span>Android Min</span><strong>API 26 (8.0)</strong></div>
+              <div><span>Full DSP</span><strong>API 28+ (9.0+)</strong></div>
+              <div><span>Themes</span><strong>Cyan / AMOLED / Day</strong></div>
+            </div>
+          </article>
+
+          <article class="bento-card span-5 reveal">
+            <div>
+              <span class="card-kicker sky">Headphone Correction</span>
+              <h3>30 Offline AutoEQ Profiles (18 Brands)</h3>
+              <p>
+                Apply built-in target correction curves instantly with zero internet calls on Android (plus 15 profiles across 11 brands built into the Web Studio).
+                Back up or share your own setups via <code>.soundforge.json</code> — API keys are always excluded from exports.
+              </p>
+            </div>
+            <div class="brand-chip-list" aria-label="Supported AutoEQ brands on Android">
+              <span class="chip cyan">Sony</span>
+              <span class="chip cyan">Sennheiser</span>
+              <span class="chip">Moondrop</span>
+              <span class="chip">KZ</span>
+              <span class="chip">7Hz</span>
+              <span class="chip">Truthear</span>
+              <span class="chip">AKG</span>
+              <span class="chip">Audio-Technica</span>
+              <span class="chip">Beyerdynamic</span>
+              <span class="chip">Bose</span>
+              <span class="chip">JBL</span>
+              <span class="chip">Apple</span>
+              <span class="chip">Samsung</span>
+              <span class="chip">OnePlus</span>
+              <span class="chip">Nothing</span>
+              <span class="chip">Realme</span>
+              <span class="chip">Marshall</span>
+              <span class="chip">Philips</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-4 reveal">
+            <div>
+              <span class="card-kicker amber">Gaming Mode</span>
+              <h3>Low-Latency DSP &amp; BT Inspector</h3>
+              <p>
+                Switch between Low-Latency DSP frames (5 / 10 / 20 ms) and Direct Zero-DSP passthrough. Inspect bonded Bluetooth A2DP and LE Audio (TMAP/GMAP) profile UUIDs and run local acoustic latency tests.
+              </p>
+            </div>
+            <div class="brand-chip-list">
+              <span class="chip">5 / 10 / 20 ms</span>
+              <span class="chip">Zero-DSP Bypass</span>
+              <span class="chip">TMAP / GMAP</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-4 reveal">
+            <div>
+              <span class="card-kicker sky">Calibration &amp; Lab</span>
+              <h3>Ear Calibration &amp; Diagnostics</h3>
+              <p>
+                Measure Left/Right hearing sensitivity with the guided pure-tone audiogram wizard, and check speakers or IEMs with built-in Pink Noise, Sine, 20 Hz–20 kHz Sweep, and Polarity Check generators.
+              </p>
+            </div>
+            <div class="brand-chip-list">
+              <span class="chip">L/R Audiogram</span>
+              <span class="chip">Pink Noise</span>
+              <span class="chip">Polarity Check</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-4 reveal">
+            <div>
+              <span class="card-kicker emerald">Privacy First</span>
+              <h3>Zero Ads, Zero Trackers, Local-Only</h3>
+              <p>
+                No account signup, no analytics SDK, no advertising ID, and no cloud telemetry. <code>RECORD_AUDIO</code> and <code>BLUETOOTH_CONNECT</code> are strictly optional runtime permissions kept live in memory and never uploaded.
+              </p>
+            </div>
+            <div class="brand-chip-list">
+              <span class="chip emerald">No Analytics</span>
+              <span class="chip emerald">No Accounts</span>
+              <span class="chip emerald">Offline Core</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ DEDICATED BYOK AI SOUND TUNER ══════════════════════ -->
+    <section id="ai-tuner" class="section section-alt">
+      <div class="container">
+        <div class="ai-split">
+          <div class="reveal">
+            <p class="eyebrow">Optional BYOK AI Tuner</p>
+            <h2>Describe How You Want It to Sound — in English or Hinglish</h2>
+            <p class="section-lead">
+              The equalizer works 100% offline without AI. When you want guided tuning, bring your own API key directly — zero SoundForge proxy server in between.
+            </p>
+            <ul class="ai-points">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="10" rx="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span><strong>Encrypted Key Storage:</strong> On Android, BYOK keys stay encrypted locally with <code>AndroidKeyStore</code> AES-256-GCM and are excluded from <code>.soundforge.json</code> backups.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12h3l3-7 4 14 3-9 2 4h5" />
+                </svg>
+                <span><strong>Compact Signal Context (Web Studio):</strong> When audio plays locally, the Web Studio analyzes ~10 s into 9 frequency regions, peak, RMS, and crest factor — raw audio is never uploaded.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 14 4 9l5-5" />
+                  <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                </svg>
+                <span><strong>Safe Single-Step Undo &amp; Headroom:</strong> AI changes apply as one undoable step, and Web Studio auto-checks the combined filter peak to pull preamp down against clipping.</span>
+              </li>
+            </ul>
+            <div class="provider-row" aria-label="Supported BYOK AI providers">
+              <span class="chip cyan">OpenRouter</span>
+              <span class="chip cyan">Groq</span>
+              <span class="chip">Google Gemini</span>
+              <span class="chip">OpenCode</span>
+              <span class="chip">Custom OpenAI-Compatible</span>
+            </div>
+          </div>
+
+          <div class="terminal-card reveal">
+            <div class="terminal-bar">
+              <div class="terminal-tabs" role="tablist" aria-label="Example AI tuning prompts">
+                <button type="button" role="tab" class="term-tab is-active" data-ai-sample="hinglish" aria-selected="true">Hinglish Bass</button>
+                <button type="button" role="tab" class="term-tab" data-ai-sample="gaming" aria-selected="false">FPS Gaming</button>
+                <button type="button" role="tab" class="term-tab" data-ai-sample="vocal" aria-selected="false">Vocal Clarity</button>
+              </div>
+              <span class="term-badge">Direct BYOK • No Proxy</span>
+            </div>
+            <div class="terminal-body">
+              <div class="prompt-bubble">
+                <span class="prompt-label">User Prompt</span>
+                <p class="prompt-text" id="ai-sample-prompt">"Bhai bass thoda punchy aur deep chahiye, lekin vocals muddy bilkul na hon aur treble smooth rahe."</p>
+              </div>
+              <pre class="json-box" id="ai-sample-json">{
+  "reply": "Sub-bass lift with 240 Hz mud cut &amp; gentle 6.5 kHz smoothing.",
+  "patch": {
+    "preamp": -4.2,
+    "bands": [
+      { "freq": 60,   "gain":  4.2, "Q": 0.75, "type": "lowshelf" },
+      { "freq": 240,  "gain": -2.4, "Q": 1.40, "type": "peaking"  },
+      { "freq": 2800, "gain":  1.5, "Q": 1.50, "type": "peaking"  },
+      { "freq": 6500, "gain": -1.8, "Q": 2.40, "type": "peaking"  }
+    ]
+  }
+}</pre>
+              <p class="term-foot" id="ai-sample-note">
+                Illustrative example of the structured patch flow. Actual output comes directly from your chosen BYOK model (e.g., Groq <code>openai/gpt-oss-120b</code>, OpenRouter, or Gemini).
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ ANDROID VS WEB STUDIO ══════════════════════════════ -->
+    <section id="platforms" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-head-copy">
+            <p class="eyebrow">Two Engines, One Philosophy</p>
+            <h2>Android System DSP vs 32-Bit Web Studio</h2>
+            <p class="section-lead">
+              Install the Android APK for system-wide audio across apps, or launch the browser studio right now with zero install to test curves on local files.
+            </p>
+          </div>
+          <a class="btn btn-secondary btn-sm" href="./studio/index.html">Open Web Studio</a>
+        </div>
+
+        <p class="scroll-hint">Swipe horizontally to view full comparison table →</p>
+        <div class="table-wrap reveal">
           <table>
             <thead>
               <tr>
-                <th>Package</th>
-                <th>Best For</th>
-                <th>Download</th>
+                <th>Capability</th>
+                <th>Android App (APK)</th>
+                <th>Web Studio (Browser)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><code>SoundForge-EQ-arm64-v8a.apk</code></td>
-                <td>Most modern Android phones (smallest download)</td>
-                <td><a href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ-arm64-v8a.apk" rel="noopener noreferrer">Download arm64</a></td>
+                <td class="td-strong">Audio Engine</td>
+                <td>Native <code>DynamicsProcessing</code> (API 28+) + legacy fallback (API 26–27)</td>
+                <td>32-bit floating-point Web Audio API (local playback only)</td>
               </tr>
               <tr>
-                <td><code>SoundForge-EQ.apk</code></td>
-                <td>Universal APK (arm64 + 32-bit armeabi-v7a + x86_64)</td>
-                <td><a href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ.apk" rel="noopener noreferrer">Download Universal</a></td>
+                <td class="td-strong">EQ Layouts</td>
+                <td>7 / 10 / 12 / Custom (up to 35 bands), L/R channel split</td>
+                <td>7 / 10 / 12 / 31-Band ISO / Custom parametric bands</td>
               </tr>
               <tr>
-                <td><code>SHA256SUMS.txt</code></td>
-                <td>Verify integrity of every downloaded APK</td>
-                <td><a href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SHA256SUMS.txt" rel="noopener noreferrer">View Checksums</a></td>
+                <td class="td-strong">Dual-Stage Stack</td>
+                <td><code>PreEQ</code> + <code>3-Band MBC</code> + <code>PostEQ</code> + <code>Limiter</code></td>
+                <td><code>PreEQ</code> + <code>3-Band MBC</code> + <code>PostEQ</code> + Sub-Rumble HPF</td>
               </tr>
               <tr>
-                <td><strong>itch.io Mirror</strong></td>
-                <td>Official free store mirror (cover, screenshots &amp; APK)</td>
-                <td><a href="https://tausifonly001.itch.io/soundforge-eq" rel="noopener noreferrer">Open on itch.io</a></td>
+                <td class="td-strong">Offline AutoEQ</td>
+                <td>30 profiles across 18 headphone/IEM/TWS brands</td>
+                <td>15 profiles across 11 headphone/IEM/TWS brands</td>
+              </tr>
+              <tr>
+                <td class="td-strong">Special Tools</td>
+                <td>Gaming Mode (5/10/20 ms), BT LE Audio inspector, L/R Ear Calibration</td>
+                <td>Tube warmth, Bauer crossfeed, M/S width, IR reverb, Spectrum &amp; Scope</td>
+              </tr>
+              <tr>
+                <td class="td-strong">BYOK AI Keys</td>
+                <td>Encrypted via AndroidKeyStore AES-256-GCM</td>
+                <td>Local browser storage + ~10 s local audio summary analysis</td>
+              </tr>
+              <tr>
+                <td class="td-strong">Ads / Trackers</td>
+                <td class="td-ok">Zero ads, zero trackers, free</td>
+                <td class="td-ok">Zero ads, zero audio uploads, free</td>
               </tr>
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
 
-        <div class="steps" style="margin-top:20px;">
+    <!-- ═══ REAL SCREENSHOTS & SPEC CARDS ══════════════════════ -->
+    <section id="screenshots" class="section section-alt">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-head-copy">
+            <p class="eyebrow">Verified Interface</p>
+            <h2>Real Android Device Captures</h2>
+            <p class="section-lead">
+              Captured directly from a physical Android handset (Xiaomi <code>2412DPC0AI</code>, <code>arm64-v8a</code>, Android 17 / API 37, Daylight Studio theme) with zero mockups. Tap any screen to inspect full size.
+            </p>
+          </div>
+        </div>
+
+        <p class="scroll-hint">Swipe horizontally to browse device screenshots →</p>
+        <div class="shots-grid reveal">
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/screenshots/06-eq-active.png" data-lightbox-alt="SoundForge EQ active 10-band EQ console running foreground DSP" data-lightbox-caption="Active 10-Band EQ Console with foreground DSP service">
+              <img src="./assets/screenshots/06-eq-active.png" width="540" height="1200" alt="Active 10-band EQ console running foreground DSP" loading="lazy" />
+            </button>
+            <figcaption>Active 10-Band EQ</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/screenshots/02-bass-console.png" data-lightbox-alt="SoundForge EQ output volume booster and Bass Tuner Pro" data-lightbox-caption="Volume Booster &amp; Bass Tuner Pro console">
+              <img src="./assets/screenshots/02-bass-console.png" width="540" height="1200" alt="Output volume booster and Bass Tuner Pro screen" loading="lazy" />
+            </button>
+            <figcaption>Bass Tuner Pro</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/screenshots/03-dynamics-mbc.png" data-lightbox-alt="SoundForge EQ brickwall limiter and 3-band multiband compressor" data-lightbox-caption="Output Limiter &amp; 3-Band Multiband Compressor">
+              <img src="./assets/screenshots/03-dynamics-mbc.png" width="540" height="1200" alt="Limiter and 3-Band Multiband Compressor screen" loading="lazy" />
+            </button>
+            <figcaption>Limiter &amp; 3-Band MBC</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/screenshots/04-routes-diagnostics.png" data-lightbox-alt="SoundForge EQ studio themes and device-aware route profiles" data-lightbox-caption="Studio Themes &amp; Device-Aware Route Profiles">
+              <img src="./assets/screenshots/04-routes-diagnostics.png" width="540" height="1200" alt="Studio themes and route profiles screen" loading="lazy" />
+            </button>
+            <figcaption>Themes &amp; Routes</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/screenshots/05-presets-autoeq.png" data-lightbox-alt="SoundForge EQ 30 offline AutoEQ headphone profiles and backup" data-lightbox-caption="30 Offline AutoEQ Profiles, Presets &amp; JSON Backup">
+              <img src="./assets/screenshots/05-presets-autoeq.png" width="540" height="1200" alt="AutoEQ catalog, presets, and JSON export screen" loading="lazy" />
+            </button>
+            <figcaption>AutoEQ &amp; Backup</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/screenshots/07-gaming-mode.png" data-lightbox-alt="SoundForge EQ low-latency Gaming Mode screen" data-lightbox-caption="Gaming Mode (5 / 10 / 20 ms Low-Latency DSP)">
+              <img src="./assets/screenshots/07-gaming-mode.png" width="540" height="1200" alt="Low-latency Gaming Mode screen" loading="lazy" />
+            </button>
+            <figcaption>Gaming Mode</figcaption>
+          </figure>
+        </div>
+
+        <div class="gallery-subhead reveal">
+          <h3>Cyan-Slate Specification Cards</h3>
+          <span>Quick summary graphics — separate from the live device captures above.</span>
+        </div>
+
+        <div class="spec-cards-grid reveal">
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/promo-card-01-dsp.png" data-lightbox-alt="Cyan-Slate spec card: System-wide hardware DSP" data-lightbox-caption="Spec Card: System-Wide Hardware DSP">
+              <img src="./assets/promo-card-01-dsp.png" width="1080" height="1920" alt="System-wide hardware DSP specification card" loading="lazy" />
+            </button>
+            <figcaption>Hardware DSP Stack</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/promo-card-02-autoeq.png" data-lightbox-alt="Cyan-Slate spec card: 30 offline AutoEQ profiles" data-lightbox-caption="Spec Card: 30 Offline AutoEQ Profiles">
+              <img src="./assets/promo-card-02-autoeq.png" width="1080" height="1920" alt="30 offline AutoEQ profiles specification card" loading="lazy" />
+            </button>
+            <figcaption>Offline AutoEQ DB</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/promo-card-03-gaming.png" data-lightbox-alt="Cyan-Slate spec card: Gaming Mode and latency tools" data-lightbox-caption="Spec Card: Gaming Mode &amp; Latency Tools">
+              <img src="./assets/promo-card-03-gaming.png" width="1080" height="1920" alt="Gaming Mode and latency tools specification card" loading="lazy" />
+            </button>
+            <figcaption>Gaming &amp; Latency</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox-src="./assets/promo-card-04-ai-privacy.png" data-lightbox-alt="Cyan-Slate spec card: Private BYOK AI and zero trackers" data-lightbox-caption="Spec Card: Private BYOK AI &amp; Zero Trackers">
+              <img src="./assets/promo-card-04-ai-privacy.png" width="1080" height="1920" alt="Private BYOK AI and zero trackers specification card" loading="lazy" />
+            </button>
+            <figcaption>BYOK AI &amp; Privacy</figcaption>
+          </figure>
+        </div>
+
+        <figure class="banner-showcase reveal">
+          <img src="./assets/feature-graphic-1024x500.png" width="1024" height="500" alt="SoundForge EQ overview banner showcasing DSP and AI studio aesthetics" loading="lazy" />
+        </figure>
+      </div>
+    </section>
+
+    <!-- ═══ DOWNLOAD & VERIFY ══════════════════════════════════ -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-head-copy">
+            <p class="eyebrow">Official Release • v1.0.0+1</p>
+            <h2>Download, Verify &amp; Install</h2>
+            <p class="section-lead">
+              Release-signed APKs built automatically via GitHub Actions with signature verification and 16 KB page-size alignment checks. Verify every binary using <code>SHA256SUMS.txt</code>.
+            </p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest" rel="noopener noreferrer">View All Release Assets</a>
+        </div>
+
+        <div class="dl-layout reveal">
+          <div class="dl-cards">
+            <div class="dl-row is-recommended">
+              <div class="dl-info">
+                <div class="dl-title-line">
+                  <code>SoundForge-EQ-arm64-v8a.apk</code>
+                  <span class="chip cyan">Recommended</span>
+                  <span class="dl-size">17.1 MB</span>
+                </div>
+                <p>Smallest download for modern 64-bit Android smartphones.</p>
+              </div>
+              <a class="btn btn-primary btn-sm" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ-arm64-v8a.apk" rel="noopener noreferrer">Download arm64</a>
+            </div>
+
+            <div class="dl-row">
+              <div class="dl-info">
+                <div class="dl-title-line">
+                  <code>SoundForge-EQ.apk</code>
+                  <span class="chip">Universal</span>
+                  <span class="dl-size">48.7 MB</span>
+                </div>
+                <p>Includes arm64-v8a, 32-bit armeabi-v7a, and x86_64 binaries.</p>
+              </div>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SoundForge-EQ.apk" rel="noopener noreferrer">Download Universal</a>
+            </div>
+
+            <div class="dl-row">
+              <div class="dl-info">
+                <div class="dl-title-line">
+                  <code>armeabi-v7a</code> &amp; <code>x86_64</code>
+                  <span class="dl-size">14.6 MB / 18.2 MB</span>
+                </div>
+                <p>Targeted split builds for older 32-bit phones, emulators, and Chromebooks.</p>
+              </div>
+              <a class="btn btn-ghost btn-sm" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest" rel="noopener noreferrer">Open GitHub Release</a>
+            </div>
+
+            <div class="dl-row">
+              <div class="dl-info">
+                <div class="dl-title-line">
+                  <strong>itch.io Mirror</strong>
+                  <span class="chip emerald">Official Store Page</span>
+                </div>
+                <p>Alternative free download mirror with project summary and screenshots.</p>
+              </div>
+              <a class="btn btn-ghost btn-sm" href="https://tausifonly001.itch.io/soundforge-eq" rel="noopener noreferrer">Open on itch.io</a>
+            </div>
+          </div>
+
+          <aside class="verify-panel">
+            <h3>Verify APK Integrity</h3>
+            <p>Compare the SHA-256 hash of your downloaded file against the official checksum file shipped alongside the release.</p>
+            <div class="cmd-box">
+              <code>sha256sum -c SHA256SUMS.txt</code>
+              <button type="button" class="btn btn-ghost btn-sm" data-copy-text="sha256sum -c SHA256SUMS.txt">Copy</button>
+            </div>
+            <p>On Windows PowerShell:</p>
+            <div class="cmd-box">
+              <code>Get-FileHash .\SoundForge-EQ-arm64-v8a.apk</code>
+              <button type="button" class="btn btn-ghost btn-sm" data-copy-text="Get-FileHash .\SoundForge-EQ-arm64-v8a.apk">Copy</button>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/releases/latest/download/SHA256SUMS.txt" rel="noopener noreferrer">Download SHA256SUMS.txt</a>
+          </aside>
+        </div>
+
+        <div class="steps-grid reveal">
           <div class="step-card">
-            <h3>Download Official APK</h3>
-            <p>Choose <code>arm64-v8a</code> for most phones or Universal if unsure.</p>
+            <h3>Choose Your Build</h3>
+            <p>Pick <code>arm64-v8a</code> for most modern phones, or Universal if you are unsure of your CPU ABI.</p>
           </div>
           <div class="step-card">
             <h3>Verify SHA-256</h3>
-            <p>Match your file checksum against <code>SHA256SUMS.txt</code> on the same GitHub Release.</p>
+            <p>Confirm your APK checksum matches <code>SHA256SUMS.txt</code> on the same GitHub Release page.</p>
           </div>
           <div class="step-card">
             <h3>Install on Android 8.0+</h3>
-            <p>Open the APK and allow <em>Install unknown apps</em> for your browser or file manager.</p>
+            <p>Open the APK and allow <em>Install unknown apps</em> for your browser or file manager when prompted.</p>
           </div>
           <div class="step-card">
-            <h3>Auto-Updates via Obtainium</h3>
-            <p>Add the GitHub repository URL inside <strong>Obtainium</strong> to get update alerts automatically.</p>
+            <h3>Track Updates via Obtainium</h3>
+            <p>Paste the GitHub repository URL into <strong>Obtainium</strong> to receive automatic release update alerts.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="support" class="section">
+    <!-- ═══ VOLUNTARY SUPPORT ══════════════════════════════════ -->
+    <section id="support" class="section section-tight">
       <div class="container">
-        <h2>Support &amp; Community</h2>
-        <p class="section-lead">SoundForge EQ is free with no ads, no mandatory subscriptions, and no locked bands. Need help or want a headphone preset added?</p>
-        <div class="cta-row" style="justify-content:flex-start;">
-          <a class="btn btn-secondary" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/issues" rel="noopener noreferrer">Report Bug / Request AutoEQ</a>
-          <a class="btn btn-secondary" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI" rel="noopener noreferrer">GitHub Source Repository</a>
-          <a class="btn btn-secondary" href="https://buymeacoffee.com/mdtausif" rel="noopener noreferrer">Voluntary Tip (Buy Me a Coffee)</a>
+        <div class="support-band reveal">
+          <div>
+            <p class="eyebrow">Independent Development</p>
+            <h2>Support SoundForge EQ — Strictly Optional</h2>
+            <p>
+              Every band, AutoEQ profile, Gaming Mode tool, and BYOK AI feature stays free for everyone. Voluntary contributions help maintain development — zero perks, zero locked tiers, zero ads.
+            </p>
+            <p class="support-note">India: static amount-free UPI QR inside the app. International: external Buy Me a Coffee link. Want a new AutoEQ profile or found a bug? Open a GitHub Issue.</p>
+          </div>
+          <div class="support-actions">
+            <a class="btn btn-secondary" href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/issues" rel="noopener noreferrer">Report Bug / Request AutoEQ</a>
+            <a class="btn btn-ghost" href="https://buymeacoffee.com/mdtausif" rel="noopener noreferrer">Buy Me a Coffee (Optional)</a>
+          </div>
         </div>
-        <p class="micro-meta">Voluntary tips (UPI inside the app for India, Buy Me a Coffee internationally) unlock zero paid features or exclusive tiers.</p>
       </div>
     </section>
 
-    <section id="faq" class="section">
+    <!-- ═══ FAQ ════════════════════════════════════════════════ -->
+    <section id="faq" class="section section-alt">
       <div class="container">
-        <h2>Frequently Asked Questions</h2>
-        <details class="faq-item">
-          <summary>Is SoundForge EQ really free with zero ads?</summary>
-          <p>Yes. SoundForge EQ has zero banner ads, zero analytics SDKs, zero trackers, and zero locked equalizer bands. Voluntary support options inside the app unlock zero extra features.</p>
-        </details>
-        <details class="faq-item">
-          <summary>Is the BYOK AI Tuner required to use the equalizer?</summary>
-          <p>No. Every DSP control, AutoEQ profile, Gaming Mode toggle, Ear Calibration wizard, and diagnostic tool works 100% offline. The AI Tuner is strictly optional and connects directly only to the API provider key you supply.</p>
-        </details>
-        <details class="faq-item">
-          <summary>Why does the app request Microphone or Bluetooth permissions?</summary>
-          <p>Both are strictly opt-in runtime permissions marked optional in the manifest. <code>RECORD_AUDIO</code> is only used for the Live FFT Spectrum or Acoustic Latency Test (processed locally in memory, never saved or uploaded). <code>BLUETOOTH_CONNECT</code> is only used to inspect bonded earbud profile UUIDs for Gaming Mode latency diagnostics.</p>
-        </details>
-        <details class="faq-item">
-          <summary>Can I try it without installing an APK?</summary>
-          <p>Yes — open the <a href="./studio/index.html">Live 32-Bit Web DSP Studio</a> right in your browser to test parametric EQ, AutoEQ presets, multiband compression, and local audio files.</p>
-        </details>
-        <details class="faq-item">
-          <summary>Does it work on every Android audio app?</summary>
-          <p>SoundForge EQ uses Android's standard <code>DynamicsProcessing</code> and playback-session APIs (plus an optional Legacy Session 0 global mode). Most streaming and music apps work cleanly, though some apps or OEM audio stacks restrict external effect attachment.</p>
-        </details>
+        <div class="section-head reveal">
+          <div class="section-head-copy">
+            <p class="eyebrow">FAQ</p>
+            <h2>Straight Answers Before You Install</h2>
+          </div>
+        </div>
+
+        <div class="faq-list reveal">
+          <details class="faq-item">
+            <summary>Is SoundForge EQ really free with zero ads?</summary>
+            <p>Yes. There are zero banner ads, zero analytics SDKs, zero trackers, and zero locked equalizer bands. Voluntary support options inside the app unlock zero extra features or exclusive tiers.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Do I need an AI API key to use the equalizer?</summary>
+            <p>No. Every DSP stage, AutoEQ preset, Gaming Mode toggle, Ear Calibration wizard, and diagnostic generator runs 100% offline. The BYOK AI Sound Tuner is completely optional and connects directly only to the provider you configure.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why are Microphone or Bluetooth permissions listed?</summary>
+            <p>Both are strictly optional runtime permissions. <code>RECORD_AUDIO</code> is requested only if you launch Live FFT Spectrum or the Acoustic Latency Test — processed live in memory and discarded immediately. <code>BLUETOOTH_CONNECT</code> is requested only to read bonded earbud profile UUIDs for Gaming Mode latency diagnostics.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I test SoundForge EQ without installing an APK?</summary>
+            <p>Yes. Launch the <a href="./studio/index.html">32-Bit Web DSP Studio</a> directly in your browser to audition parametric EQ, 3-Band MBC, PostEQ, tube warmth, crossfeed, and AutoEQ profiles on local audio files.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does system-wide processing work with every Android music app?</summary>
+            <p>SoundForge EQ uses Android's standard <code>DynamicsProcessing</code> and playback-session APIs (plus an optional Legacy Session 0 global mode). Most players work reliably, though certain OEM audio stacks or specific apps restrict external effect attachment.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Is there a hearing safety notice I should know about?</summary>
+            <p>Yes — high EQ boosts, sub-bass shelves, or disabled limiters can cause clipping, speaker/IEM damage, or permanent hearing loss. Keep limiter protection enabled and listen at safe volume levels.</p>
+          </details>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-row">
-      <span>© 2026 Tausifonly001 — SoundForge EQ. All Rights Reserved.</span>
-      <span>
-        <a href="./studio/index.html">Web Studio</a> •
-        <a href="./privacy-policy.html">Privacy Policy</a> •
-        <a href="./terms.html">Terms</a> •
-        <a href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/issues" rel="noopener noreferrer">Issues</a>
-      </span>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="./index.html" class="brand">
+            <img src="./icon-512.png" alt="" width="32" height="32" />
+            <span class="brand-meta">
+              <span>SoundForge EQ</span>
+              <span class="brand-tag">DSP &amp; AI Console</span>
+            </span>
+          </a>
+          <p>
+            Free system-wide Android audio DSP and independent 32-bit Web Studio. No root, no ads, no trackers. Proprietary Source-Visible Software.
+          </p>
+        </div>
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="#signal-chain">Signal Chain</a></li>
+            <li><a href="#capabilities">Capabilities</a></li>
+            <li><a href="#download">Download APK</a></li>
+            <li><a href="./studio/index.html">Web Studio</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Project &amp; Legal</h3>
+          <ul>
+            <li><a href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI" rel="noopener noreferrer">GitHub Repository</a></li>
+            <li><a href="https://github.com/Tausifonly001/SoundForge_EQ-Advance-audio-tools-with-AI/issues" rel="noopener noreferrer">Issues &amp; AutoEQ Requests</a></li>
+            <li><a href="./privacy-policy.html">Privacy Policy</a></li>
+            <li><a href="./terms.html">Terms &amp; License</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 Tausifonly001 (MD Tausif Ali Ansari) — SoundForge EQ. All Rights Reserved.</span>
+        <span class="mono">com.soundforge.eq.soundforge_mobile • v1.0.0</span>
+      </div>
     </div>
   </footer>
+
+  <!-- Full-resolution screenshot lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="lightbox-caption">
+    <button type="button" id="lightbox-close" class="lightbox-close" aria-label="Close image preview">&times;</button>
+    <div class="lightbox-inner">
+      <img id="lightbox-img" class="lightbox-img" src="./icon-512.png" alt="" />
+      <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+  </div>
 </body>
 </html>

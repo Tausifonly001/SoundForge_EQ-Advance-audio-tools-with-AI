@@ -7,23 +7,53 @@
   <meta name="description" content="Terms of use, third-party API disclaimer, and hearing safety notice for SoundForge EQ." />
   <link rel="icon" type="image/png" href="./icon-512.png" />
   <link rel="stylesheet" href="./style.css" />
+  <script src="./site.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="site-header">
     <div class="container nav-row">
-      <a href="./index.html" class="brand">
-        <img src="./icon-512.png" alt="SoundForge EQ Icon" width="32" height="32" />
-        <span>SoundForge EQ</span>
+      <a href="./index.html" class="brand" aria-label="SoundForge EQ Home">
+        <img src="./icon-512.png" alt="" width="32" height="32" />
+        <span class="brand-meta">
+          <span>SoundForge EQ</span>
+          <span class="brand-tag">DSP &amp; AI Console</span>
+        </span>
       </a>
-      <nav class="nav-links">
-        <a href="./index.html">Home</a>
-        <a href="./privacy-policy.html">Privacy Policy</a>
-        <a href="./terms.html" aria-current="page">Terms</a>
-      </nav>
+      <div class="nav-desktop">
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="./index.html">Home</a>
+          <a href="./studio/index.html">Web Studio</a>
+          <a href="./privacy-policy.html">Privacy Policy</a>
+          <a href="./terms.html" aria-current="page">Terms</a>
+        </nav>
+        <a class="nav-cta" href="./index.html#download">Download APK</a>
+      </div>
+      <button type="button" class="menu-toggle" data-menu-toggle aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open navigation menu">
+        <svg class="icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+        <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18" />
+          <line x1="18" y1="6" x2="6" y2="18" />
+        </svg>
+      </button>
     </div>
   </header>
 
-  <main class="container legal-doc">
+  <nav id="mobile-drawer" class="mobile-drawer" data-mobile-drawer aria-label="Mobile navigation" aria-hidden="true">
+    <a href="./index.html">Home</a>
+    <a href="./studio/index.html">Web Studio</a>
+    <a href="./privacy-policy.html">Privacy Policy</a>
+    <a href="./terms.html" aria-current="page">Terms</a>
+    <div class="drawer-cta-wrap">
+      <a class="btn btn-primary" href="./index.html#download">Download Android APK</a>
+    </div>
+  </nav>
+
+  <main id="main-content" class="container legal-doc">
     <p class="eyebrow">Legal</p>
     <h1>Terms of Use &amp; License Notice</h1>
     <p class="meta"><strong>Effective Date:</strong> December 28, 2026 &nbsp;•&nbsp; <strong>Owner:</strong> Tausifonly001 (MD Tausif Ali Ansari)</p>
